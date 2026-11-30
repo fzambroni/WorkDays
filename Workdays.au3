@@ -1,7 +1,7 @@
-﻿#Region ;**** Directives created by AutoIt3Wrapper_GUI ****
+#Region ;**** Directives created by AutoIt3Wrapper_GUI ****
 #AutoIt3Wrapper_Icon=xcalendar4.ico
 #AutoIt3Wrapper_Res_Description=Work Day management
-#AutoIt3Wrapper_Res_Fileversion=2.1.5.7
+#AutoIt3Wrapper_Res_Fileversion=2.1.6.0
 #AutoIt3Wrapper_Res_ProductName=Work Days
 #AutoIt3Wrapper_Res_ProductVersion=2.1.0.0
 #AutoIt3Wrapper_Res_CompanyName=Fabricio Zambroni
@@ -235,7 +235,8 @@ _PosScreen()
 
 FileInstall("splash.jpg", $sSplashPath, 1)
 _splash("on")
-
+Sleep(10000)
+exit
 
 ; ----------------------------------------------------------------------------------------------------------------------
 ; Updater - GitHub based
@@ -497,7 +498,21 @@ Global $Picker_Grid_Size_Y_Read = RegRead($DB, "Grid_Size_Y")
 If @error Then $Picker_Grid_Size_Y_Read = 0xFF0000
 
 
+; ---- UI theme ----
+Global $UI_BG = 0xF3F6FB        ; window background
+Global $UI_Accent = 0x1F4E79    ; deep blue (header bands, titles)
+Global $UI_CardTint = 0xEEF3F9  ; soft tint used by the statistics cards
+Global $UI_Text = 0x1F2D3D
+Global $UI_Muted = 0x6B7C8C
+Global $Card_Day = 0, $Band_Day = 0
+Global $Label_DayName = 0, $Label_DayDate = 0, $Label_DayStatus = 0, $Label_DayNote = 0
+Global $Button_Note = 0
+Global $g_sDayCardKey = ""
+Global $g_hPollTimer = TimerInit()
+
 $Form_WorkDays = GUICreate("Work Days", $Window_X, $Window_Y, $WinPos_X, $WinPos_Y)
+GUISetBkColor($UI_BG, $Form_WorkDays)
+GUISetFont(9, 400, 0, "Segoe UI", $Form_WorkDays)
 If $Form_WorkDays = 0 Then Exit MsgBox(16, "Error", "Failed to create main window.")
 
 $g_hGUI = $Form_WorkDays
@@ -552,98 +567,72 @@ $g_hCal = GUICtrlGetHandle($Calendar)
 ; All GUICtrlRead($Calendar) / GUICtrlSetData($Calendar,...) calls still work on the hidden control.
 GUICtrlSetState($Calendar, $GUI_HIDE)
 
-$Group_Buttons = GUICtrlCreateGroup("", 288, 2, 270, 208)
+; ======================================================================================================================
+; Selected-day card (header band + category badge + note preview + quick buttons)
+; ======================================================================================================================
+$Card_Day = GUICtrlCreateLabel("", 288, 4, 270, 204)
+GUICtrlSetBkColor($Card_Day, 0xFFFFFF)
+$Band_Day = GUICtrlCreateLabel("", 288, 4, 270, 44)
+GUICtrlSetBkColor($Band_Day, $UI_Accent)
 
-$Input_SelDate = GUICtrlCreateInput("", 376, 24, 70, 21, $ES_READONLY)
+; Machine-readable selected date (YYYY/MM/DD). Many routines read it, so it stays as a hidden input.
+$Input_SelDate = GUICtrlCreateInput("", 296, 8, 70, 21, $ES_READONLY)
 GUICtrlSetData($Input_SelDate, GUICtrlRead($Calendar))
-GUICtrlSetColor($Input_SelDate, 0x990000)
-GUICtrlSetState($Input_SelDate, $gui_disable)
+GUICtrlSetState($Input_SelDate, $GUI_HIDE)
 
-$Label1 = GUICtrlCreateLabel("Selected Date:", 296, 28, 75, 17)
-$Input_Quarter = GUICtrlCreateInput("", 450, 24, 20, 21, $ES_READONLY)
-GUICtrlSetColor($Input_Quarter, 0x00994C)
-GUICtrlSetState($Input_Quarter, $gui_disable)
+$Label_DayName = _UI_Label("", 298, 6, 196, 26, -1, 15, 700, 0xFFFFFF, $UI_Accent)
+$Label_DayDate = _UI_Label("", 298, 30, 196, 16, -1, 9, 400, 0xD6E4F5, $UI_Accent)
+$Input_Quarter = _UI_Label("", 502, 13, 46, 24, BitOR($SS_CENTER, $SS_CENTERIMAGE), 12, 700, $UI_Accent, 0xFFFFFF)
+GUICtrlSetTip($Input_Quarter, "Quarter of the selected date")
 
-$Input_Tag = GUICtrlCreateInput("", 296, 54, 175, 21) ;, $ES_READONLY)
-GUICtrlSetState($Input_Tag, $gui_hide)
+; Hidden note holder (the Add/Edit note window and the category buttons read it).
+$Input_Tag = GUICtrlCreateInput("", 296, 54, 175, 21)
+GUICtrlSetState($Input_Tag, $GUI_HIDE)
 
-$Button_Update = GUICtrlCreateButton("UPDATE AVAILABLE - Click to execute", 296, 50, 245, 30, $SS_CENTER)
+$Label_DayStatus = _UI_Label("", 296, 53, 254, 24, BitOR($SS_CENTER, $SS_CENTERIMAGE), 11, 700, 0x000000, 0xEEEEEE)
+$Label_DayNote = _UI_Label("", 296, 80, 254, 32, -1, 9, 400, $UI_Muted, 0xFFFFFF)
+
+; Shown (on top of the note preview) only when an update / Outlook change is pending.
+$Button_Update = GUICtrlCreateButton("UPDATE AVAILABLE - Click to execute", 296, 80, 254, 32, $SS_CENTER)
 GUICtrlSetColor($Button_Update, 0xFFFFFF)
 GUICtrlSetBkColor($Button_Update, 0xFF0000)
 GUICtrlSetFont($Button_Update, 9, 900)
 GUICtrlSetState($Button_Update, $GUI_HIDE)
 
-$Label_OutlookSyncStatus = GUICtrlCreateLabel("Outlook: -", 296, 80, 245, 18);,$SS_BLACKFRAME)
-GUICtrlSetColor($Label_OutlookSyncStatus, 0x577590)
-GUICtrlSetFont($Label_OutlookSyncStatus, 8, 400, 0, "Segoe UI")
-GUICtrlSetTip($Label_OutlookSyncStatus, "Last Outlook Agent synchronization result.")
+; Quick category buttons (4 x 2). Keyboard: Alt+letter, or keys 1-7 (Del = Blank).
+$Button_OnSite = GUICtrlCreateButton("On Site", 296, 116, 60, 24)
+_UI_StyleCatButton($Button_OnSite, $Color_bk_OnSite, $Font_OnSite, "Mark the selected day as On-Site")
+$Button_Remote = GUICtrlCreateButton("Remote", 360, 116, 60, 24)
+_UI_StyleCatButton($Button_Remote, $Color_bk_Remote, $Font_Remote, "Mark the selected day as Remote")
+$Button_Travel = GUICtrlCreateButton("Travel", 424, 116, 60, 24)
+_UI_StyleCatButton($Button_Travel, $Color_bk_Travel, $Font_Travel, "Mark the selected day as Travel")
+$Button_PTO = GUICtrlCreateButton("PTO", 488, 116, 60, 24)
+_UI_StyleCatButton($Button_PTO, $Color_bk_PTO, $Font_PTO, "Mark the selected day as PTO")
+$Button_holiday = GUICtrlCreateButton("Holiday", 296, 144, 60, 24)
+_UI_StyleCatButton($Button_holiday, $Color_bk_holiday, $Font_Holiday, "Mark the selected day as Holiday")
+$Button_Sick = GUICtrlCreateButton("Sick", 360, 144, 60, 24)
+_UI_StyleCatButton($Button_Sick, $Color_bk_Sick, $Font_Sick, "Mark the selected day as Sick day")
+$Button_Blank = GUICtrlCreateButton("Blank", 424, 144, 60, 24)
+_UI_StyleCatButton($Button_Blank, $Color_bk_Blank, $Font_Blank, "Clear the day (on a Saturday/Sunday it becomes Weekend)")
+$Button_Note = GUICtrlCreateButton("Note", 488, 144, 60, 24)
+GUICtrlSetBkColor($Button_Note, 0xDDE5F0)
+GUICtrlSetColor($Button_Note, $UI_Accent)
+GUICtrlSetFont($Button_Note, 9, 700, 0, "Segoe UI")
+GUICtrlSetTip($Button_Note, "Add or edit a note for the selected day")
 
-
-;~ $Button_OnSite = GUICtrlCreateButton("&On Site", 296, 84, 75, 25)
-$Button_OnSite = GUICtrlCreateButton("&On Site", 384, 102, 75, 25)
-GUICtrlSetBkColor($Button_OnSite, $Color_bk_OnSite)
-GUICtrlSetColor($Button_OnSite, $Font_OnSite)
-
-
-;~ $Button_Remote = GUICtrlCreateButton("&Remote", 384, 84, 75, 25)
-$Button_Remote = GUICtrlCreateButton("&Remote", 296, 102, 75, 25)
-GUICtrlSetBkColor($Button_Remote, $Color_bk_Remote)
-GUICtrlSetColor($Button_Remote, $Font_Remote)
-
-;~ $Button_holiday = GUICtrlCreateButton("&Holiday", 296, 114, 75, 25)
-$Button_holiday = GUICtrlCreateButton("&Holiday", 384, 150, 75, 25)
-GUICtrlSetBkColor($Button_holiday, $Color_bk_holiday)
-GUICtrlSetColor($Button_holiday, $Font_Holiday)
-
-$Button_OutlookSync = GUICtrlCreateButton("Sync", 472, 150, 75, 25)
-GUICtrlSetTip($Button_OutlookSync, "Force an immediate Outlook Agent sync.")
-GUICtrlSetBkColor($Button_OutlookSync, 0xD9ECFF)
-GUICtrlSetColor($Button_OutlookSync, 0x0B4F8A)
-GUICtrlSetFont($Button_OutlookSync, 9, 700)
-
-
-;~ $Button_PTO = GUICtrlCreateButton("&PTO", 384, 114, 75, 25)
-$Button_PTO = GUICtrlCreateButton("&PTO", 296, 126, 75, 25)
-GUICtrlSetBkColor($Button_PTO, $Color_bk_PTO)
-GUICtrlSetColor($Button_PTO, $Font_PTO)
-
-;~ $Button_Travel = GUICtrlCreateButton("&Travel", 296, 144, 75, 25)
-$Button_Travel = GUICtrlCreateButton("&Travel", 384, 126, 75, 25)
-GUICtrlSetBkColor($Button_Travel, $Color_bk_Travel)
-GUICtrlSetColor($Button_Travel, $Font_Travel)
-
-;~ $Button_Sick = GUICtrlCreateButton("&Sick", 384, 144, 75, 25)
-$Button_Sick = GUICtrlCreateButton("&Sick", 296, 150, 75, 25)
-GUICtrlSetBkColor($Button_Sick, $Color_bk_Sick)
-GUICtrlSetColor($Button_Sick, $Font_Sick)
-
-$Button_Blank = GUICtrlCreateButton("&Blank", 296, 174, 75, 25)
-GUICtrlSetBkColor($Button_Blank, $Color_bk_Blank)
-GUICtrlSetColor($Button_Blank, $Font_Blank)
-
-$Button_Weekend = GUICtrlCreateButton("&Weekend", 384, 174, 75, 25)
+$Button_Weekend = GUICtrlCreateButton("Weekend", -200, -200, 60, 24)
 GUICtrlSetBkColor($Button_Weekend, $Color_bk_Weekend)
 GUICtrlSetColor($Button_Weekend, $Font_Weekend)
-GUICtrlSetState($Button_Weekend, $gui_hide)
+GUICtrlSetState($Button_Weekend, $GUI_HIDE)
 
-GUICtrlCreateLabel("Use Blank button for Weekends." & @CRLF & "Left-click on the grid for the menu.", 384, 175, 170, 30)
-
-
-$SelectLabel_1 = GUICtrlCreateLabel("", 494, 102, 46, 21) ;,$SS_BLACKFRAME)
-;~ $SelectLabel_2 = GUICtrlCreateLabel("", 496, 89, 42, 17) ;,$SS_BLACKFRAME)
+; Legend (these two swatches follow the Today / Selected colors from Preferences)
+$SelectLabel_1 = GUICtrlCreateLabel("", 296, 175, 12, 10)
 GUICtrlSetBkColor($SelectLabel_1, $Color_bk_Today)
-GUICtrlCreateLabel("Today", 497, 105, 40, 15, $SS_CENTER)
-
-$TodayLabel_1 = GUICtrlCreateLabel("", 494, 126, 46, 21) ;,$SS_BLACKFRAME)
-;~ $TodayLabel_2 = GUICtrlCreateLabel("", 496, 118, 42, 17) ;,$SS_BLACKFRAME)
+_UI_Label("Today", 312, 172, 40, 14, -1, 8, 400, $UI_Muted, 0xFFFFFF)
+$TodayLabel_1 = GUICtrlCreateLabel("", 358, 175, 12, 10)
 GUICtrlSetBkColor($TodayLabel_1, $Color_bk_Selected)
-GUICtrlCreateLabel("Selected", 497, 129, 40, 15, $SS_CENTER)
-
-$Button_Reload = GUICtrlCreateButton("Reload Data", 472, 22, 75, 25)
-
-GUICtrlCreateGroup("", -99, -99, 1, 1)
-
-GUICtrlCreateGroup("", -99, -99, 1, 1)
+_UI_Label("Selected", 374, 172, 50, 14, -1, 8, 400, $UI_Muted, 0xFFFFFF)
+_UI_Label("Click a grid cell for the menu", 430, 172, 124, 14, -1, 8, 400, $UI_Muted, 0xFFFFFF)
 
 $TabQuarters = GUICtrlCreateTab(565, 8, 295, 202)
 
@@ -986,7 +975,8 @@ GUICtrlSetState($Input_RaTio_q2, $gui_hide)
 GUICtrlSetState($Input_RaTio_q3, $gui_hide)
 GUICtrlSetState($Input_RaTio_q4, $gui_hide)
 
-$Group_YSumary = GUICtrlCreateGroup("", 865, 2, 270, 208)
+$Group_YSumary = GUICtrlCreateLabel("", 865, 4, 270, 204)
+GUICtrlSetBkColor($Group_YSumary, 0xFFFFFF)
 
 $Label_YSumary_width = 65
 
@@ -1059,14 +1049,9 @@ GUICtrlSetFont($Label_YSumary_Value_Weekend, 10, 700)
 
 $Label_YSumary_Reset = GUICtrlCreateButton("Reset", 1030, 180, 65, 20)
 
-Global $Pie1_left = 945
-Global $Pie1_top = 40
-Global $Pie1_width = 240
-Global $Pie1_height = 140
-
-$Pie1 = GUICtrlCreateGraphic($Pie1_left, $Pie1_top, $Pie1_width, $Pie1_height) ;Create the main graphic area
-
-GUICtrlCreateGroup("", -99, -99, 1, 1)
+; Modern look: quarter cards, year summary and keyboard shortcuts
+_UI_StyleQuarterPanels()
+_UI_StyleYearSummary()
 
 ; Build the custom colored calendar (replaces the hidden MonthCal visually)
 _CustomCal_Create()
@@ -1074,7 +1059,7 @@ _CustomCal_Create()
 $sMessage1 = "Developed by Fabricio Zambroni - VERSION: " & FileGetVersion(@ScriptFullPath) & " - Today: " & @YEAR & "/" & @MON & "/" & @MDAY
 ;~ $sMessage2 = "Update Available - New Version: xxx"
 $StatusBar1 = _GUICtrlStatusBar_Create($Form_WorkDays)
-Dim $StatusBar1_PartsWidth[2] = [750, -1]
+Dim $StatusBar1_PartsWidth[2] = [640, -1]
 _GUICtrlStatusBar_SetParts($StatusBar1, $StatusBar1_PartsWidth)
 _GUICtrlStatusBar_SetText($StatusBar1, $sMessage1, 0)
 
@@ -1133,6 +1118,21 @@ _RefreshSelectedDateUI($SelDate)
 
 ;~ $UpdatedVersion = FileGetVersion($UpdatePath & "\WorkDays.exe")
 
+GUISwitch($Form_WorkDays) ; the splash form is the current GUI here - controls must go to the main form
+; Reload / Sync are created last so nothing can ever sit on top of them (z-order = creation order).
+$Button_Reload = GUICtrlCreateButton("Reload", 296, 184, 56, 20)
+GUICtrlSetFont($Button_Reload, 8, 400, 0, "Segoe UI")
+GUICtrlSetTip($Button_Reload, "Reload all data from the database")
+
+$Button_OutlookSync = GUICtrlCreateButton("Sync", 356, 184, 48, 20)
+GUICtrlSetTip($Button_OutlookSync, "Force an immediate Outlook Agent sync.")
+GUICtrlSetBkColor($Button_OutlookSync, 0xD9ECFF)
+GUICtrlSetColor($Button_OutlookSync, 0x0B4F8A)
+GUICtrlSetFont($Button_OutlookSync, 8, 700, 0, "Segoe UI")
+
+$Label_OutlookSyncStatus = _UI_Label("Outlook: -", 410, 187, 142, 14, -1, 8, 400, 0x577590, 0xFFFFFF)
+GUICtrlSetTip($Label_OutlookSyncStatus, "Last Outlook Agent synchronization result.")
+
 GUISetState(@SW_SHOW, $Form_WorkDays)
 
 ConsoleWrite("Window is visible: " & _Monitor_IsVisibleWindow($Form_WorkDays) & @CRLF)
@@ -1179,8 +1179,12 @@ While 1
 
 	$nMsg = GUIGetMsg()
 
-	_OutlookAgent_CheckRefreshNotification()
-	_OutlookAgent_UpdateSyncButtonState()
+	; Registry polling is throttled so the loop stays responsive to clicks.
+	If TimerDiff($g_hPollTimer) > 700 Then
+		$g_hPollTimer = TimerInit()
+		_OutlookAgent_CheckRefreshNotification()
+		_OutlookAgent_UpdateSyncButtonState()
+	EndIf
 
 	; ── Custom calendar: prev/next navigation and day clicks ─────────
 	If $nMsg = $g_ccPrev Then
@@ -1222,219 +1226,57 @@ While 1
 		_MenuContextual($g_iMenuDay, $g_iMenuMonth, $g_iMenuYear)
 	EndIf
 
-	For $j = 1 To 99
+	; Only look at the report / delete-year menu items when an event actually happened.
+	If $nMsg > 0 Then
+		For $j = 1 To 99
 
-		If $nMsg = $DBpMenu_Report_simple_Year[$j] And $DBpMenu_Report_simple_Year[$j] <> 0 Then
-			$DBpMenu_Report_Date = GUICtrlRead($DBpMenu_Report_simple_Year[$j], 1)
-			GenerateWorkdaysReportHTML($DBpMenu_Report_Date, 0)
-		EndIf
+			If $nMsg = $DBpMenu_Report_simple_Year[$j] And $DBpMenu_Report_simple_Year[$j] <> 0 Then
+				$DBpMenu_Report_Date = GUICtrlRead($DBpMenu_Report_simple_Year[$j], 1)
+				GenerateWorkdaysReportHTML($DBpMenu_Report_Date, 0)
+			EndIf
 
-		If $nMsg = $DBpMenu_Report_detailed_Year[$j] And $DBpMenu_Report_detailed_Year[$j] <> 0 Then
-			$DBpMenu_Report_Date = GUICtrlRead($DBpMenu_Report_detailed_Year[$j], 1)
-			GenerateWorkdaysReportHTML($DBpMenu_Report_Date, 1)
-		EndIf
+			If $nMsg = $DBpMenu_Report_detailed_Year[$j] And $DBpMenu_Report_detailed_Year[$j] <> 0 Then
+				$DBpMenu_Report_Date = GUICtrlRead($DBpMenu_Report_detailed_Year[$j], 1)
+				GenerateWorkdaysReportHTML($DBpMenu_Report_Date, 1)
+			EndIf
 
-		If $nMsg = $DBpMenu_Report_professional_Year[$j] And $DBpMenu_Report_professional_Year[$j] <> 0 Then
-			$DBpMenu_Report_Date = GUICtrlRead($DBpMenu_Report_professional_Year[$j], 1)
-			GenerateWorkdaysProfessionalReportHTML($DBpMenu_Report_Date)
-		EndIf
+			If $nMsg = $DBpMenu_Report_professional_Year[$j] And $DBpMenu_Report_professional_Year[$j] <> 0 Then
+				$DBpMenu_Report_Date = GUICtrlRead($DBpMenu_Report_professional_Year[$j], 1)
+				GenerateWorkdaysProfessionalReportHTML($DBpMenu_Report_Date)
+			EndIf
 
-		If $nMsg = $DBpMenu_Delete_Year[$j] And $DBpMenu_Delete_Year[$j] <> 0 Then
-			$DBpMenu_Delete_Date = GUICtrlRead($DBpMenu_Delete_Year[$j], 1)
-			If Not IsDeclared("iMsgBoxAnswer") Then Local $iMsgBoxAnswer
-			$iMsgBoxAnswer = MsgBox(262452, "Delete Year", "WARNING" & @CRLF & "" & @CRLF & "You are about To delete the year " & $DBpMenu_Delete_Date & " from the database." & @CRLF & "" & @CRLF & "All data associated With this year will be permanently removed And cannot be recovered." & @CRLF & "" & @CRLF & "Are you sure you want To proceed ?", 0, $Form_WorkDays)
-			Select
-				Case $iMsgBoxAnswer = 6 ;Yes
-					$BKPDB = @ScriptDir & "\autosave.db"
-					_CreateBackup($BKPDB)
-					$FOO = RegDelete($DB & "\" & $DBpMenu_Delete_Date)
-					If Not @error Then
-						If $DBpMenu_Delete_Date = @YEAR Then
-							_CriaINI(@YEAR)
+			If $nMsg = $DBpMenu_Delete_Year[$j] And $DBpMenu_Delete_Year[$j] <> 0 Then
+				$DBpMenu_Delete_Date = GUICtrlRead($DBpMenu_Delete_Year[$j], 1)
+				If Not IsDeclared("iMsgBoxAnswer") Then Local $iMsgBoxAnswer
+				$iMsgBoxAnswer = MsgBox(262452, "Delete Year", "WARNING" & @CRLF & "" & @CRLF & "You are about To delete the year " & $DBpMenu_Delete_Date & " from the database." & @CRLF & "" & @CRLF & "All data associated With this year will be permanently removed And cannot be recovered." & @CRLF & "" & @CRLF & "Are you sure you want To proceed ?", 0, $Form_WorkDays)
+				Select
+					Case $iMsgBoxAnswer = 6 ;Yes
+						$BKPDB = @ScriptDir & "\autosave.db"
+						_CreateBackup($BKPDB)
+						$FOO = RegDelete($DB & "\" & $DBpMenu_Delete_Date)
+						If Not @error Then
+							If $DBpMenu_Delete_Date = @YEAR Then
+								_CriaINI(@YEAR)
+							EndIf
+							GUICtrlSetData($Calendar, @YEAR & "/" & @MON & "/" & @MDAY)
+							; _Reload handles all state updates - no need to pre-set date fields
+							_Reload()
+
+							MsgBox(262208, "Delete Year", "Year Deleted with Success", 0, $Form_WorkDays)
+
+						Else
+							_Reload()
+							MsgBox(262160, "Year Delete", "An error occurred while attempting to delete this value from the database.", 0, $Form_WorkDays)
 						EndIf
-						GUICtrlSetData($Calendar, @YEAR & "/" & @MON & "/" & @MDAY)
-						; _Reload handles all state updates - no need to pre-set date fields
-						_Reload()
 
-						MsgBox(262208, "Delete Year", "Year Deleted with Success", 0, $Form_WorkDays)
+					Case $iMsgBoxAnswer = 7 ;No
 
-					Else
-						_Reload()
-						MsgBox(262160, "Year Delete", "An error occurred while attempting to delete this value from the database.", 0, $Form_WorkDays)
-					EndIf
+				EndSelect
 
-				Case $iMsgBoxAnswer = 7 ;No
-
-			EndSelect
-
-		EndIf
-
-	Next
-
-	; Day controls and context-menu items only exist for 12 months.
-	; Keep this loop separated from the report/delete year loop above,
-	; otherwise $Inputs[$i][$j] will be accessed with $j > 12.
-	For $j = 1 To 12
-		For $i = 1 To 31
-			If $Inputs[$i][$j] <> 0 And $nMsg = $Inputs[$i][$j] Then ;_CalendarRead
-				If $i < 10 Then
-					$n = "0" & $i
-				Else
-					$n = $i
-				EndIf
-
-				If $j < 10 Then
-					$s = "0" & $j
-				Else
-					$s = $j
-				EndIf
-				$FullDate = GUICtrlRead($Input_SelDate)
-				$FullDate_Split = StringSplit($FullDate, "/")
-				$ClickedDate = $FullDate_Split[1] & "/" & $s & "/" & $n
-				GUICtrlSetData($Calendar, $ClickedDate)
-				_CalendarRead($i, $j)
-			EndIf
-
-			If $ContextItem_Tag[$i][$j] <> 0 And $nMsg = $ContextItem_Tag[$i][$j] Then ;_Button_Tag
-				$SelDate = GUICtrlRead($Calendar)
-				$SelDate_slipt = StringSplit($SelDate, "/")
-				If Number($j) < Number("10") Then
-					$XV = "0" & $j
-				Else
-					$XV = $j
-				EndIf
-
-				If Number($i) < Number("10") Then
-					$XU = "0" & $i
-				Else
-					$XU = $i
-				EndIf
-				_Button_Tag($XV, $XU, $SelDate_slipt[1])
-;~ 				_Reload()
-			EndIf
-
-
-			If $ContextItem_OnSite[$i][$j] <> 0 And $nMsg = $ContextItem_OnSite[$i][$j] Then ;_Button_OnSite
-				$SelDate = GUICtrlRead($Calendar)
-				$SelDate_slipt = StringSplit($SelDate, "/")
-				If Number($j) < Number("10") Then
-					$XV = "0" & $j
-				Else
-					$XV = $j
-				EndIf
-
-				If Number($i) < Number("10") Then
-					$XU = "0" & $i
-				Else
-					$XU = $i
-				EndIf
-				_Button_OnSite($XV, $XU, $SelDate_slipt[1])
-			EndIf
-
-			If $ContextItem_Remote[$i][$j] <> 0 And $nMsg = $ContextItem_Remote[$i][$j] Then ;_Button_Remote
-				$SelDate = GUICtrlRead($Calendar)
-				$SelDate_slipt = StringSplit($SelDate, "/")
-				If Number($j) < Number("10") Then
-					$XV = "0" & $j
-				Else
-					$XV = $j
-				EndIf
-
-				If Number($i) < Number("10") Then
-					$XU = "0" & $i
-				Else
-					$XU = $i
-				EndIf
-				_Button_Remote($XV, $XU, $SelDate_slipt[1])
-			EndIf
-
-			If $ContextItem_Holiday[$i][$j] <> 0 And $nMsg = $ContextItem_Holiday[$i][$j] Then ;_Button_holiday
-				$SelDate = GUICtrlRead($Calendar)
-				$SelDate_slipt = StringSplit($SelDate, "/")
-				If Number($j) < Number("10") Then
-					$XV = "0" & $j
-				Else
-					$XV = $j
-				EndIf
-
-				If Number($i) < Number("10") Then
-					$XU = "0" & $i
-				Else
-					$XU = $i
-				EndIf
-				_Button_holiday($XV, $XU, $SelDate_slipt[1])
-			EndIf
-
-			If $ContextItem_PTO[$i][$j] <> 0 And $nMsg = $ContextItem_PTO[$i][$j] Then ;_Button_PTO
-				$SelDate = GUICtrlRead($Calendar)
-				$SelDate_slipt = StringSplit($SelDate, "/")
-				If Number($j) < Number("10") Then
-					$XV = "0" & $j
-				Else
-					$XV = $j
-				EndIf
-
-				If Number($i) < Number("10") Then
-					$XU = "0" & $i
-				Else
-					$XU = $i
-				EndIf
-				_Button_PTO($XV, $XU, $SelDate_slipt[1])
-			EndIf
-
-			If $ContextItem_Travel[$i][$j] <> 0 And $nMsg = $ContextItem_Travel[$i][$j] Then ;_Button_Travel
-				$SelDate = GUICtrlRead($Calendar)
-				$SelDate_slipt = StringSplit($SelDate, "/")
-				If Number($j) < Number("10") Then
-					$XV = "0" & $j
-				Else
-					$XV = $j
-				EndIf
-
-				If Number($i) < Number("10") Then
-					$XU = "0" & $i
-				Else
-					$XU = $i
-				EndIf
-				_Button_Travel($XV, $XU, $SelDate_slipt[1])
-			EndIf
-
-			If $ContextItem_Sick[$i][$j] <> 0 And $nMsg = $ContextItem_Sick[$i][$j] Then ;_Button_Sick
-				$SelDate = GUICtrlRead($Calendar)
-				$SelDate_slipt = StringSplit($SelDate, "/")
-				If Number($j) < Number("10") Then
-					$XV = "0" & $j
-				Else
-					$XV = $j
-				EndIf
-
-				If Number($i) < Number("10") Then
-					$XU = "0" & $i
-				Else
-					$XU = $i
-				EndIf
-				_Button_Sick($XV, $XU, $SelDate_slipt[1])
-			EndIf
-
-			If $ContextItem_Blank[$i][$j] <> 0 And $nMsg = $ContextItem_Blank[$i][$j] Then ;_Button_Blank
-				$SelDate = GUICtrlRead($Calendar)
-				$SelDate_slipt = StringSplit($SelDate, "/")
-				If Number($j) < Number("10") Then
-					$XV = "0" & $j
-				Else
-					$XV = $j
-				EndIf
-
-				If Number($i) < Number("10") Then
-					$XU = "0" & $i
-				Else
-					$XU = $i
-				EndIf
-				_Button_Blank($XV, $XU, $SelDate_slipt[1])
 			EndIf
 
 		Next
-	Next
+	EndIf
 
 	_UpdateListViewCellTip()
 
@@ -1458,32 +1300,35 @@ While 1
 		Case $Button_OutlookSync
 			_OutlookAgent_RequestSyncNow()
 
+		Case $Button_Note
+			_UI_EditNote()
+
 		Case $Label_YSumary_Reset
-			_Chart("", True)
+			_UI_RunYearFilter("", True)
 
 		Case $Label_YSumary_OnSite
-			_Chart("O")
+			_UI_RunYearFilter("O")
 
 		Case $Label_YSumary_Remote
-			_Chart("R")
+			_UI_RunYearFilter("R")
 
 		Case $Label_YSumary_Holiday
-			_Chart("H")
+			_UI_RunYearFilter("H")
 
 		Case $Label_YSumary_PTO
-			_Chart("P")
+			_UI_RunYearFilter("P")
 
 		Case $Label_YSumary_Travel
-			_Chart("T")
+			_UI_RunYearFilter("T")
 
 		Case $Label_YSumary_Sick
-			_Chart("S")
+			_UI_RunYearFilter("S")
 
 		Case $Label_YSumary_Blank
-			_Chart("B")
+			_UI_RunYearFilter("B")
 
 		Case $Label_YSumary_Weekend
-			_Chart("W")
+			_UI_RunYearFilter("W")
 
 		Case $GUI_EVENT_SECONDARYDOWN
 ;~ 			ConsoleWrite("********************************" & @CRLF)
@@ -1573,90 +1418,7 @@ While 1
 				GUICtrlSetBkColor($SelectLabel_1, $Color_bk_Today)
 				GUICtrlSetBkColor($TodayLabel_1, $Color_bk_Selected)
 
-				GUICtrlSetBkColor($Label_YSumary_OnSite, $Color_bk_OnSite)
-				GUICtrlSetColor($Label_YSumary_OnSite, $Font_OnSite)
-				GUICtrlSetBkColor($Label_YSumary_Remote, $Color_bk_Remote)
-				GUICtrlSetColor($Label_YSumary_Remote, $Font_Remote)
-				GUICtrlSetBkColor($Label_YSumary_Holiday, $Color_bk_holiday)
-				GUICtrlSetColor($Label_YSumary_Holiday, $Font_Holiday)
-				GUICtrlSetBkColor($Label_YSumary_PTO, $Color_bk_PTO)
-				GUICtrlSetColor($Label_YSumary_PTO, $Font_PTO)
-				GUICtrlSetBkColor($Label_YSumary_Travel, $Color_bk_Travel)
-				GUICtrlSetColor($Label_YSumary_Travel, $Font_Travel)
-				GUICtrlSetBkColor($Label_YSumary_Sick, $Color_bk_Sick)
-				GUICtrlSetColor($Label_YSumary_Sick, $Font_Sick)
-				GUICtrlSetBkColor($Label_YSumary_Blank, $Color_bk_Blank)
-				GUICtrlSetColor($Label_YSumary_Blank, $Font_Blank)
-				GUICtrlSetBkColor($Label_YSumary_Weekend, $Color_bk_Weekend)
-				GUICtrlSetColor($Label_YSumary_Weekend, $Font_Weekend)
-
-				GUICtrlSetBkColor($Label_Q1_Sumary_OnSite, $Color_bk_OnSite)
-				GUICtrlSetColor($Label_Q1_Sumary_OnSite, $Font_OnSite)
-				GUICtrlSetBkColor($Label_Q1_Sumary_Holiday, $Color_bk_holiday)
-				GUICtrlSetColor($Label_Q1_Sumary_Holiday, $Font_Holiday)
-				GUICtrlSetBkColor($Label_Q1_Sumary_Travel, $Color_bk_Travel)
-				GUICtrlSetColor($Label_Q1_Sumary_Travel, $Font_Travel)
-				GUICtrlSetBkColor($Label_Q1_Sumary_Blank, $Color_bk_Blank)
-				GUICtrlSetColor($Label_Q1_Sumary_Blank, $Font_Blank)
-				GUICtrlSetBkColor($Label_Q1_Sumary_Remote, $Color_bk_Remote)
-				GUICtrlSetColor($Label_Q1_Sumary_Remote, $Font_Remote)
-				GUICtrlSetBkColor($Label_Q1_Sumary_PTO, $Color_bk_PTO)
-				GUICtrlSetColor($Label_Q1_Sumary_PTO, $Font_PTO)
-				GUICtrlSetBkColor($Label_Q1_Sumary_Sick, $Color_bk_Sick)
-				GUICtrlSetColor($Label_Q1_Sumary_Sick, $Font_Sick)
-				GUICtrlSetBkColor($Label_Q1_Sumary_Weekend, $Color_bk_Weekend)
-				GUICtrlSetColor($Label_Q1_Sumary_Weekend, $Font_Weekend)
-
-				GUICtrlSetBkColor($Label_Q2_Sumary_OnSite, $Color_bk_OnSite)
-				GUICtrlSetColor($Label_Q2_Sumary_OnSite, $Font_OnSite)
-				GUICtrlSetBkColor($Label_Q2_Sumary_Holiday, $Color_bk_holiday)
-				GUICtrlSetColor($Label_Q2_Sumary_Holiday, $Font_Holiday)
-				GUICtrlSetBkColor($Label_Q2_Sumary_Travel, $Color_bk_Travel)
-				GUICtrlSetColor($Label_Q2_Sumary_Travel, $Font_Travel)
-				GUICtrlSetBkColor($Label_Q2_Sumary_Blank, $Color_bk_Blank)
-				GUICtrlSetColor($Label_Q2_Sumary_Blank, $Font_Blank)
-				GUICtrlSetBkColor($Label_Q2_Sumary_Remote, $Color_bk_Remote)
-				GUICtrlSetColor($Label_Q2_Sumary_Remote, $Font_Remote)
-				GUICtrlSetBkColor($Label_Q2_Sumary_PTO, $Color_bk_PTO)
-				GUICtrlSetColor($Label_Q2_Sumary_PTO, $Font_PTO)
-				GUICtrlSetBkColor($Label_Q2_Sumary_Sick, $Color_bk_Sick)
-				GUICtrlSetColor($Label_Q2_Sumary_Sick, $Font_Sick)
-				GUICtrlSetBkColor($Label_Q2_Sumary_Weekend, $Color_bk_Weekend)
-				GUICtrlSetColor($Label_Q2_Sumary_Weekend, $Font_Weekend)
-
-				GUICtrlSetBkColor($Label_Q3_Sumary_OnSite, $Color_bk_OnSite)
-				GUICtrlSetColor($Label_Q3_Sumary_OnSite, $Font_OnSite)
-				GUICtrlSetBkColor($Label_Q3_Sumary_Holiday, $Color_bk_holiday)
-				GUICtrlSetColor($Label_Q3_Sumary_Holiday, $Font_Holiday)
-				GUICtrlSetBkColor($Label_Q3_Sumary_Travel, $Color_bk_Travel)
-				GUICtrlSetColor($Label_Q3_Sumary_Travel, $Font_Travel)
-				GUICtrlSetBkColor($Label_Q3_Sumary_Blank, $Color_bk_Blank)
-				GUICtrlSetColor($Label_Q3_Sumary_Blank, $Font_Blank)
-				GUICtrlSetBkColor($Label_Q3_Sumary_Remote, $Color_bk_Remote)
-				GUICtrlSetColor($Label_Q3_Sumary_Remote, $Font_Remote)
-				GUICtrlSetBkColor($Label_Q3_Sumary_PTO, $Color_bk_PTO)
-				GUICtrlSetColor($Label_Q3_Sumary_PTO, $Font_PTO)
-				GUICtrlSetBkColor($Label_Q3_Sumary_Sick, $Color_bk_Sick)
-				GUICtrlSetColor($Label_Q3_Sumary_Sick, $Font_Sick)
-				GUICtrlSetBkColor($Label_Q3_Sumary_Weekend, $Color_bk_Weekend)
-				GUICtrlSetColor($Label_Q3_Sumary_Weekend, $Font_Weekend)
-
-				GUICtrlSetBkColor($Label_Q4_Sumary_OnSite, $Color_bk_OnSite)
-				GUICtrlSetColor($Label_Q4_Sumary_OnSite, $Font_OnSite)
-				GUICtrlSetBkColor($Label_Q4_Sumary_Holiday, $Color_bk_holiday)
-				GUICtrlSetColor($Label_Q4_Sumary_Holiday, $Font_Holiday)
-				GUICtrlSetBkColor($Label_Q4_Sumary_Travel, $Color_bk_Travel)
-				GUICtrlSetColor($Label_Q4_Sumary_Travel, $Font_Travel)
-				GUICtrlSetBkColor($Label_Q4_Sumary_Blank, $Color_bk_Blank)
-				GUICtrlSetColor($Label_Q4_Sumary_Blank, $Font_Blank)
-				GUICtrlSetBkColor($Label_Q4_Sumary_Remote, $Color_bk_Remote)
-				GUICtrlSetColor($Label_Q4_Sumary_Remote, $Font_Remote)
-				GUICtrlSetBkColor($Label_Q4_Sumary_PTO, $Color_bk_PTO)
-				GUICtrlSetColor($Label_Q4_Sumary_PTO, $Font_PTO)
-				GUICtrlSetBkColor($Label_Q4_Sumary_Sick, $Color_bk_Sick)
-				GUICtrlSetColor($Label_Q4_Sumary_Sick, $Font_Sick)
-				GUICtrlSetBkColor($Label_Q4_Sumary_Weekend, $Color_bk_Weekend)
-				GUICtrlSetColor($Label_Q4_Sumary_Weekend, $Font_Weekend)
+				_ApplyCategoryColors(True)
 
 				$SelDate = GUICtrlRead($Calendar)
 				$SelDate_slipt = StringSplit($SelDate, "/")
@@ -1795,6 +1557,8 @@ While 1
 		Case $Button_Weekend
 			_Button_Weekend()
 
+		Case Else
+			If $nMsg > 0 Or $nMsg = $GUI_EVENT_PRIMARYDOWN Then _UI_ClickFallback($nMsg)
 
 	EndSwitch
 
@@ -2644,6 +2408,7 @@ Func _RefreshSelectedDateUI($sSelDate)
 
 	GUICtrlSetData($Input_SelDate, $iDataYear & "/" & $sDataMonth & "/" & $sDataDay)
 	GUICtrlSetData($Input_Tag, $sTip)
+	_UI_RefreshDayCard()
 	_GUICtrlMonthCal_SetCurSel($Calendar, $iDataYear, $iDataMonth, $iDataDay)
 
 	_UpdateSelectionHighlight($iDataDay, $iDataMonth)
@@ -2716,126 +2481,7 @@ Func _Chart($Type = "", $bReset = False)
 	$Color_Graphic_Transparent = RegRead($DB, "Font_Graphic")
 	$Color_Graphic_BK = RegRead($DB, "Color_Graphic")
 
-	GUICtrlSetBkColor($Label_YSumary_OnSite, $Color_bk_OnSite)
-	GUICtrlSetColor($Label_YSumary_OnSite, $Font_OnSite)
-
-	GUICtrlSetBkColor($Label_YSumary_Remote, $Color_bk_Remote)
-	GUICtrlSetColor($Label_YSumary_Remote, $Font_Remote)
-
-	GUICtrlSetBkColor($Label_YSumary_Holiday, $Color_bk_holiday)
-	GUICtrlSetColor($Label_YSumary_Holiday, $Font_Holiday)
-
-	GUICtrlSetBkColor($Label_YSumary_PTO, $Color_bk_PTO)
-	GUICtrlSetColor($Label_YSumary_PTO, $Font_PTO)
-
-	GUICtrlSetBkColor($Label_YSumary_Travel, $Color_bk_Travel)
-	GUICtrlSetColor($Label_YSumary_Travel, $Font_Travel)
-
-	GUICtrlSetBkColor($Label_YSumary_Sick, $Color_bk_Sick)
-	GUICtrlSetColor($Label_YSumary_Sick, $Font_Sick)
-
-	GUICtrlSetBkColor($Label_YSumary_Blank, $Color_bk_Blank)
-	GUICtrlSetColor($Label_YSumary_Blank, $Font_Blank)
-
-	GUICtrlSetBkColor($Label_YSumary_Weekend, $Color_bk_Weekend)
-	GUICtrlSetColor($Label_YSumary_Weekend, $Font_Weekend)
-
-
-	GUICtrlSetBkColor($Label_Q1_Sumary_OnSite, $Color_bk_OnSite)
-	GUICtrlSetColor($Label_Q1_Sumary_OnSite, $Font_OnSite)
-
-	GUICtrlSetBkColor($Label_Q1_Sumary_Holiday, $Color_bk_holiday)
-	GUICtrlSetColor($Label_Q1_Sumary_Holiday, $Font_Holiday)
-
-	GUICtrlSetBkColor($Label_Q1_Sumary_Travel, $Color_bk_Travel)
-	GUICtrlSetColor($Label_Q1_Sumary_Travel, $Font_Travel)
-
-	GUICtrlSetBkColor($Label_Q1_Sumary_Blank, $Color_bk_Blank)
-	GUICtrlSetColor($Label_Q1_Sumary_Blank, $Font_Blank)
-
-	GUICtrlSetBkColor($Label_Q1_Sumary_Remote, $Color_bk_Remote)
-	GUICtrlSetColor($Label_Q1_Sumary_Remote, $Font_Remote)
-
-	GUICtrlSetBkColor($Label_Q1_Sumary_PTO, $Color_bk_PTO)
-	GUICtrlSetColor($Label_Q1_Sumary_PTO, $Font_PTO)
-
-	GUICtrlSetBkColor($Label_Q1_Sumary_Sick, $Color_bk_Sick)
-	GUICtrlSetColor($Label_Q1_Sumary_Sick, $Font_Sick)
-
-	GUICtrlSetBkColor($Label_Q1_Sumary_Weekend, $Color_bk_Weekend)
-	GUICtrlSetColor($Label_Q1_Sumary_Weekend, $Font_Weekend)
-
-	GUICtrlSetBkColor($Label_Q2_Sumary_OnSite, $Color_bk_OnSite)
-	GUICtrlSetColor($Label_Q2_Sumary_OnSite, $Font_OnSite)
-
-	GUICtrlSetBkColor($Label_Q2_Sumary_Holiday, $Color_bk_holiday)
-	GUICtrlSetColor($Label_Q2_Sumary_Holiday, $Font_Holiday)
-
-	GUICtrlSetBkColor($Label_Q2_Sumary_Travel, $Color_bk_Travel)
-	GUICtrlSetColor($Label_Q2_Sumary_Travel, $Font_Travel)
-
-	GUICtrlSetBkColor($Label_Q2_Sumary_Blank, $Color_bk_Blank)
-	GUICtrlSetColor($Label_Q2_Sumary_Blank, $Font_Blank)
-
-	GUICtrlSetBkColor($Label_Q2_Sumary_Remote, $Color_bk_Remote)
-	GUICtrlSetColor($Label_Q2_Sumary_Remote, $Font_Remote)
-
-	GUICtrlSetBkColor($Label_Q2_Sumary_PTO, $Color_bk_PTO)
-	GUICtrlSetColor($Label_Q2_Sumary_PTO, $Font_PTO)
-
-	GUICtrlSetBkColor($Label_Q2_Sumary_Sick, $Color_bk_Sick)
-	GUICtrlSetColor($Label_Q2_Sumary_Sick, $Font_Sick)
-
-	GUICtrlSetBkColor($Label_Q2_Sumary_Weekend, $Color_bk_Weekend)
-	GUICtrlSetColor($Label_Q2_Sumary_Weekend, $Font_Weekend)
-
-	GUICtrlSetBkColor($Label_Q3_Sumary_OnSite, $Color_bk_OnSite)
-	GUICtrlSetColor($Label_Q3_Sumary_OnSite, $Font_OnSite)
-
-	GUICtrlSetBkColor($Label_Q3_Sumary_Holiday, $Color_bk_holiday)
-	GUICtrlSetColor($Label_Q3_Sumary_Holiday, $Font_Holiday)
-
-	GUICtrlSetBkColor($Label_Q3_Sumary_Travel, $Color_bk_Travel)
-	GUICtrlSetColor($Label_Q3_Sumary_Travel, $Font_Travel)
-
-	GUICtrlSetBkColor($Label_Q3_Sumary_Blank, $Color_bk_Blank)
-	GUICtrlSetColor($Label_Q3_Sumary_Blank, $Font_Blank)
-
-	GUICtrlSetBkColor($Label_Q3_Sumary_Remote, $Color_bk_Remote)
-	GUICtrlSetColor($Label_Q3_Sumary_Remote, $Font_Remote)
-
-	GUICtrlSetBkColor($Label_Q3_Sumary_PTO, $Color_bk_PTO)
-	GUICtrlSetColor($Label_Q3_Sumary_PTO, $Font_PTO)
-
-	GUICtrlSetBkColor($Label_Q3_Sumary_Sick, $Color_bk_Sick)
-	GUICtrlSetColor($Label_Q3_Sumary_Sick, $Font_Sick)
-
-	GUICtrlSetBkColor($Label_Q3_Sumary_Weekend, $Color_bk_Weekend)
-	GUICtrlSetColor($Label_Q3_Sumary_Weekend, $Font_Weekend)
-
-	GUICtrlSetBkColor($Label_Q4_Sumary_OnSite, $Color_bk_OnSite)
-	GUICtrlSetColor($Label_Q4_Sumary_OnSite, $Font_OnSite)
-
-	GUICtrlSetBkColor($Label_Q4_Sumary_Holiday, $Color_bk_holiday)
-	GUICtrlSetColor($Label_Q4_Sumary_Holiday, $Font_Holiday)
-
-	GUICtrlSetBkColor($Label_Q4_Sumary_Travel, $Color_bk_Travel)
-	GUICtrlSetColor($Label_Q4_Sumary_Travel, $Font_Travel)
-
-	GUICtrlSetBkColor($Label_Q4_Sumary_Blank, $Color_bk_Blank)
-	GUICtrlSetColor($Label_Q4_Sumary_Blank, $Font_Blank)
-
-	GUICtrlSetBkColor($Label_Q4_Sumary_Remote, $Color_bk_Remote)
-	GUICtrlSetColor($Label_Q4_Sumary_Remote, $Font_Remote)
-
-	GUICtrlSetBkColor($Label_Q4_Sumary_PTO, $Color_bk_PTO)
-	GUICtrlSetColor($Label_Q4_Sumary_PTO, $Font_PTO)
-
-	GUICtrlSetBkColor($Label_Q4_Sumary_Sick, $Color_bk_Sick)
-	GUICtrlSetColor($Label_Q4_Sumary_Sick, $Font_Sick)
-
-	GUICtrlSetBkColor($Label_Q4_Sumary_Weekend, $Color_bk_Weekend)
-	GUICtrlSetColor($Label_Q4_Sumary_Weekend, $Font_Weekend)
+	_ApplyCategoryColors()
 
 	If $bReset Then
 		$Chart = ""
@@ -2861,6 +2507,7 @@ Func _Chart($Type = "", $bReset = False)
 	If $Count_B = 0 And StringInStr($Chart, "B") Then $Chart = StringReplace($Chart, "B", "")
 	If $Count_W = 0 And StringInStr($Chart, "W") Then $Chart = StringReplace($Chart, "W", "")
 
+	_UI_UpdateYearFilterLook()
 	_ApplyMainGridCategoryFilter($Chart)
 
 	; Keep the summary percentages based on the full year, but calculate the pie
@@ -2925,166 +2572,6 @@ Func _Chart($Type = "", $bReset = False)
 		If $Count_B > 0 And ($Chart = "" Or StringInStr($Chart, "B")) Then $Degrees_B = ($Count_B / $TotalChart) * 360
 		If $Count_W > 0 And ($Chart = "" Or StringInStr($Chart, "W")) Then $Degrees_W = ($Count_W / $TotalChart) * 360
 	EndIf
-
-	;=== This section will create the Pie Chart ==========================
-
-	GUICtrlDelete($Pie1)
-	$Pie1 = GUICtrlCreateGraphic($Pie1_left, $Pie1_top, $Pie1_width, $Pie1_height) ;Create the main graphic area
-
-	If $Degrees_O > 0 Then
-
-		If $Color_Graphic_Transparent = "1" Then
-			$Color_bk_Graphic_OnSite = $Color_bk_OnSite
-		Else
-			$Color_bk_Graphic_OnSite = $Color_Graphic_BK
-		EndIf
-
-		GUICtrlSetGraphic($Pie1, $GUI_GR_COLOR, $Color_bk_Graphic_OnSite, $Color_bk_OnSite) ;Set the color of Passed to light blue
-		If StringInStr($Chart, "O") Then
-			GUICtrlSetGraphic($Pie1, $GUI_GR_PIE, 120, 70, 60, 90, $Degrees_O) ;Set the Pie chart piece Starts at 90^ and sweeps for $PassP number of ^
-		Else
-			If $Chart = "" Then
-				GUICtrlSetGraphic($Pie1, $GUI_GR_PIE, 120, 70, 60, 90, $Degrees_O) ;Set the Pie chart piece Starts at 90^ and sweeps for $PassP number of ^
-			EndIf
-		EndIf
-
-	EndIf
-
-
-	If $Degrees_R > 0 Then
-
-		If $Color_Graphic_Transparent = "1" Then
-			$Color_bk_Graphic_Remote = $Color_bk_Remote
-		Else
-			$Color_bk_Graphic_Remote = $Color_Graphic_BK
-		EndIf
-
-		GUICtrlSetGraphic($Pie1, $GUI_GR_COLOR, $Color_bk_Graphic_Remote, $Color_bk_Remote) ;Set the color
-		If StringInStr($Chart, "R") Then
-			GUICtrlSetGraphic($Pie1, $GUI_GR_PIE, 120, 70, 60, 90 + $Degrees_O, $Degrees_R) ;Set the Pie chart Piece Starts at 90^ + total ^ of $PassP
-		Else
-			If $Chart = "" Then
-				GUICtrlSetGraphic($Pie1, $GUI_GR_PIE, 120, 70, 60, 90 + $Degrees_O, $Degrees_R) ;Set the Pie chart Piece Starts at 90^ + total ^ of $PassP
-			EndIf
-		EndIf
-	EndIf
-
-
-	If $Degrees_H > 0 Then
-
-		If $Color_Graphic_Transparent = "1" Then
-			$Color_bk_Graphic_holiday = $Color_bk_holiday
-		Else
-			$Color_bk_Graphic_holiday = $Color_Graphic_BK
-		EndIf
-
-		GUICtrlSetGraphic($Pie1, $GUI_GR_COLOR, $Color_bk_Graphic_holiday, $Color_bk_holiday)
-		If StringInStr($Chart, "H") Then
-			GUICtrlSetGraphic($Pie1, $GUI_GR_PIE, 120, 70, 60, 90 + $Degrees_O + $Degrees_R, $Degrees_H)
-		Else
-			If $Chart = "" Then
-				GUICtrlSetGraphic($Pie1, $GUI_GR_PIE, 120, 70, 60, 90 + $Degrees_O + $Degrees_R, $Degrees_H)
-			EndIf
-		EndIf
-	EndIf
-
-
-	If $Degrees_P > 0 Then
-
-		If $Color_Graphic_Transparent = "1" Then
-			$Color_bk_Graphic_PTO = $Color_bk_PTO
-		Else
-			$Color_bk_Graphic_PTO = $Color_Graphic_BK
-		EndIf
-
-		GUICtrlSetGraphic($Pie1, $GUI_GR_COLOR, $Color_bk_Graphic_PTO, $Color_bk_PTO)
-		If StringInStr($Chart, "P") Then
-			GUICtrlSetGraphic($Pie1, $GUI_GR_PIE, 120, 70, 60, 90 + $Degrees_O + $Degrees_R + $Degrees_H, $Degrees_P)
-		Else
-			If $Chart = "" Then
-				GUICtrlSetGraphic($Pie1, $GUI_GR_PIE, 120, 70, 60, 90 + $Degrees_O + $Degrees_R + $Degrees_H, $Degrees_P)
-			EndIf
-		EndIf
-	EndIf
-
-
-	If $Degrees_T > 0 Then
-
-		If $Color_Graphic_Transparent = "1" Then
-			$Color_bk_Graphic_Travel = $Color_bk_Travel
-		Else
-			$Color_bk_Graphic_Travel = $Color_Graphic_BK
-		EndIf
-
-		GUICtrlSetGraphic($Pie1, $GUI_GR_COLOR, $Color_bk_Graphic_Travel, $Color_bk_Travel)
-		If StringInStr($Chart, "T") Then
-			GUICtrlSetGraphic($Pie1, $GUI_GR_PIE, 120, 70, 60, 90 + $Degrees_O + $Degrees_R + $Degrees_H + $Degrees_P, $Degrees_T)
-		Else
-			If $Chart = "" Then
-				GUICtrlSetGraphic($Pie1, $GUI_GR_PIE, 120, 70, 60, 90 + $Degrees_O + $Degrees_R + $Degrees_H + $Degrees_P, $Degrees_T)
-			EndIf
-		EndIf
-	EndIf
-
-	If $Degrees_S > 0 Then
-
-		If $Color_Graphic_Transparent = "1" Then
-			$Color_bk_Graphic_Sick = $Color_bk_Sick
-		Else
-			$Color_bk_Graphic_Sick = $Color_Graphic_BK
-		EndIf
-
-		GUICtrlSetGraphic($Pie1, $GUI_GR_COLOR, $Color_bk_Graphic_Sick, $Color_bk_Sick)
-		If StringInStr($Chart, "S") Then
-			GUICtrlSetGraphic($Pie1, $GUI_GR_PIE, 120, 70, 60, 90 + $Degrees_O + $Degrees_R + $Degrees_H + $Degrees_P + $Degrees_T, $Degrees_S)
-		Else
-			If $Chart = "" Then
-				GUICtrlSetGraphic($Pie1, $GUI_GR_PIE, 120, 70, 60, 90 + $Degrees_O + $Degrees_R + $Degrees_H + $Degrees_P + $Degrees_T, $Degrees_S)
-			EndIf
-		EndIf
-	EndIf
-
-
-	If $Degrees_B > 0 Then
-
-		If $Color_Graphic_Transparent = "1" Then
-			$Color_bk_Graphic_Blank = $Color_bk_Blank
-		Else
-			$Color_bk_Graphic_Blank = $Color_Graphic_BK
-		EndIf
-
-		GUICtrlSetGraphic($Pie1, $GUI_GR_COLOR, $Color_bk_Graphic_Blank, $Color_bk_Blank)
-		If StringInStr($Chart, "B") Then
-			GUICtrlSetGraphic($Pie1, $GUI_GR_PIE, 120, 70, 60, 90 + $Degrees_O + $Degrees_R + $Degrees_H + $Degrees_P + $Degrees_T + $Degrees_S, $Degrees_B)
-		Else
-			If $Chart = "" Then
-				GUICtrlSetGraphic($Pie1, $GUI_GR_PIE, 120, 70, 60, 90 + $Degrees_O + $Degrees_R + $Degrees_H + $Degrees_P + $Degrees_T + $Degrees_S, $Degrees_B)
-			EndIf
-		EndIf
-	EndIf
-
-
-	If $Degrees_W > 0 Then
-
-		If $Color_Graphic_Transparent = "1" Then
-			$Color_bk_Graphic_Weekend = $Color_bk_Weekend
-		Else
-			$Color_bk_Graphic_Weekend = $Color_Graphic_BK
-		EndIf
-
-		GUICtrlSetGraphic($Pie1, $GUI_GR_COLOR, $Color_bk_Graphic_Weekend, $Color_bk_Weekend)
-		If StringInStr($Chart, "W") Then
-			GUICtrlSetGraphic($Pie1, $GUI_GR_PIE, 120, 70, 60, 90 + $Degrees_O + $Degrees_R + $Degrees_H + $Degrees_P + $Degrees_T + $Degrees_S + $Degrees_B, $Degrees_W)
-		Else
-			If $Chart = "" Then
-				GUICtrlSetGraphic($Pie1, $GUI_GR_PIE, 120, 70, 60, 90 + $Degrees_O + $Degrees_R + $Degrees_H + $Degrees_P + $Degrees_T + $Degrees_S + $Degrees_B, $Degrees_W)
-			EndIf
-		EndIf
-	EndIf
-
-
-	GUICtrlSetGraphic($Pie1, $GUI_GR_REFRESH)
-	GUICtrlSetState($Pie1, $GUI_SHOW)
 
 	#EndRegion ; PIE Chart
 
@@ -3162,10 +2649,10 @@ Func _CheckQuarter()
 	$SelDate = GUICtrlRead($Calendar)
 
 
-	GUICtrlSetBkColor($Input_Remaining_q1, 0xFFFFFF)
-	GUICtrlSetBkColor($Input_Remaining_q2, 0xFFFFFF)
-	GUICtrlSetBkColor($Input_Remaining_q3, 0xFFFFFF)
-	GUICtrlSetBkColor($Input_Remaining_q4, 0xFFFFFF)
+	GUICtrlSetBkColor($Input_Remaining_q1, $UI_CardTint)
+	GUICtrlSetBkColor($Input_Remaining_q2, $UI_CardTint)
+	GUICtrlSetBkColor($Input_Remaining_q3, $UI_CardTint)
+	GUICtrlSetBkColor($Input_Remaining_q4, $UI_CardTint)
 
 	GUICtrlSetColor($Input_Remaining_q1, 0x000000)
 	GUICtrlSetColor($Input_Remaining_q2, 0x000000)
@@ -3891,7 +3378,8 @@ Func _CustomCal_Create()
 	; Title is now a Button so it reacts to clicks for the month picker
 	$g_ccTitle = GUICtrlCreateButton("", $X + $CW, $Y0, 6 * $CW, $TH)
 	GUICtrlSetFont($g_ccTitle, 9, 700)
-	GUICtrlSetBkColor($g_ccTitle, 0xDDE5F0)
+	GUICtrlSetBkColor($g_ccTitle, $UI_Accent)
+GUICtrlSetColor($g_ccTitle, 0xFFFFFF)
 	GUICtrlSetTip($g_ccTitle, "Click to jump to a specific month / year")
 
 	$g_ccNext = GUICtrlCreateButton(">", $X + 7 * $CW, $Y0, $CW, $TH)
@@ -5211,15 +4699,15 @@ Func _ReadStatistics($Year)
 	GUICtrlSetData($Input_RT_q3, "")
 	GUICtrlSetData($Input_RT_q4, "")
 
-	GUICtrlSetBkColor($Input_RT_q1, 0xFFFFFF)
-	GUICtrlSetBkColor($Input_RT_q2, 0xFFFFFF)
-	GUICtrlSetBkColor($Input_RT_q3, 0xFFFFFF)
-	GUICtrlSetBkColor($Input_RT_q4, 0xFFFFFF)
+	GUICtrlSetBkColor($Input_RT_q1, $UI_CardTint)
+	GUICtrlSetBkColor($Input_RT_q2, $UI_CardTint)
+	GUICtrlSetBkColor($Input_RT_q3, $UI_CardTint)
+	GUICtrlSetBkColor($Input_RT_q4, $UI_CardTint)
 
-	GUICtrlSetBkColor($Input_Remaining_q1, 0xFFFFFF)
-	GUICtrlSetBkColor($Input_Remaining_q2, 0xFFFFFF)
-	GUICtrlSetBkColor($Input_Remaining_q3, 0xFFFFFF)
-	GUICtrlSetBkColor($Input_Remaining_q4, 0xFFFFFF)
+	GUICtrlSetBkColor($Input_Remaining_q1, $UI_CardTint)
+	GUICtrlSetBkColor($Input_Remaining_q2, $UI_CardTint)
+	GUICtrlSetBkColor($Input_Remaining_q3, $UI_CardTint)
+	GUICtrlSetBkColor($Input_Remaining_q4, $UI_CardTint)
 
 	$Count_O = 0
 	$Count_R = 0
@@ -6273,8 +5761,8 @@ Func _splash($Mode = "on")
 
 		Global $Pic_Splash = GUICtrlCreatePic($sSplashPath, 5, 5, 630, 350)
 
-		Global $Progress_Splash = GUICtrlCreateProgress(104, 288, 430, 17)
-		Global $Label_Percentage = GUICtrlCreateLabel("0%", 540, 290, 100, -1, $SS_SIMPLE)
+		Global $Progress_Splash = GUICtrlCreateProgress(104, 300, 430, 17)
+		Global $Label_Percentage = GUICtrlCreateLabel("0%", 540, 300, 100, -1, $SS_SIMPLE)
 		GUICtrlSetColor($Label_Percentage, 0xFFFFFF)
 		GUICtrlSetBkColor($Label_Percentage, 0x5b90b2)
 		Global $Label_version = GUICtrlCreateLabel(FileGetVersion(@ScriptFullPath), 560, 330, -1, -1, $SS_SIMPLE)
@@ -6384,6 +5872,7 @@ Func _Update($SelDate)
 	$g_aCellTip[$iDataMonth - 1][$iDataDay] = $sStatusComment
 
 	GUICtrlSetData($Input_SelDate, $iDataYear & "/" & $sDataMonth & "/" & $sDataDay)
+	_UI_RefreshDayCard()
 	_GUICtrlMonthCal_SetCurSel($Calendar, $iDataYear, $iDataMonth, $iDataDay)
 	_UpdateSelectionHighlight($iDataDay, $iDataMonth)
 	_CheckQuarter()
@@ -7517,3 +7006,366 @@ Func _OutlookAgent_SettingsWindow()
 		EndSwitch
 	WEnd
 EndFunc   ;==>_OutlookAgent_SettingsWindow
+
+
+; ======================================================================================================================
+; MODERN UI HELPERS  (theme, selected-day card, keyboard navigation, statistics cards)
+; ======================================================================================================================
+
+; Creates a label with an explicit font/colors (labels sitting on a white card need an explicit background).
+Func _UI_Label($sText, $iX, $iY, $iW, $iH, $iStyle = -1, $iSize = 9, $iWeight = 400, $iFG = 0x1F2D3D, $iBG = 0xFFFFFF)
+	Local $idLabel = GUICtrlCreateLabel($sText, $iX, $iY, $iW, $iH, $iStyle)
+	GUICtrlSetFont($idLabel, $iSize, $iWeight, 0, "Segoe UI")
+	GUICtrlSetColor($idLabel, $iFG)
+	GUICtrlSetBkColor($idLabel, $iBG)
+	Return $idLabel
+EndFunc   ;==>_UI_Label
+
+
+Func _UI_StyleCatButton($idButton, $iBG, $iFG, $sTip)
+	GUICtrlSetBkColor($idButton, $iBG)
+	GUICtrlSetColor($idButton, $iFG)
+	GUICtrlSetFont($idButton, 9, 700, 0, "Segoe UI")
+	GUICtrlSetTip($idButton, $sTip)
+EndFunc   ;==>_UI_StyleCatButton
+
+
+; Applies the configured category colors to every colored control (single place, replaces several copy/paste blocks).
+Func _ApplyCategoryColors($bIncludeMainButtons = False)
+	Local $aName[8] = ["OnSite", "Remote", "Holiday", "PTO", "Travel", "Sick", "Blank", "Weekend"]
+	Local $aBG[8] = [$Color_bk_OnSite, $Color_bk_Remote, $Color_bk_holiday, $Color_bk_PTO, $Color_bk_Travel, $Color_bk_Sick, $Color_bk_Blank, $Color_bk_Weekend]
+	Local $aFG[8] = [$Font_OnSite, $Font_Remote, $Font_Holiday, $Font_PTO, $Font_Travel, $Font_Sick, $Font_Blank, $Font_Weekend]
+	Local $iCat, $iQ, $idCtrl
+
+	For $iCat = 0 To 7
+		$idCtrl = Eval("Label_YSumary_" & $aName[$iCat])
+		If Not @error And $idCtrl <> 0 Then
+			GUICtrlSetBkColor($idCtrl, $aBG[$iCat])
+			GUICtrlSetColor($idCtrl, $aFG[$iCat])
+		EndIf
+
+		For $iQ = 1 To 4
+			$idCtrl = Eval("Label_Q" & $iQ & "_Sumary_" & $aName[$iCat])
+			If Not @error And $idCtrl <> 0 Then
+				GUICtrlSetBkColor($idCtrl, $aBG[$iCat])
+				GUICtrlSetColor($idCtrl, $aFG[$iCat])
+			EndIf
+		Next
+
+		If $bIncludeMainButtons Then
+			$idCtrl = Eval("Button_" & $aName[$iCat])
+			If Not @error And $idCtrl <> 0 Then
+				GUICtrlSetBkColor($idCtrl, $aBG[$iCat])
+				GUICtrlSetColor($idCtrl, $aFG[$iCat])
+			EndIf
+		EndIf
+	Next
+EndFunc   ;==>_ApplyCategoryColors
+
+
+; Re-lays out the four quarter tabs as "KPI cards" + category chips.
+Func _UI_StyleQuarterPanels()
+	Local $aCapName[6] = ["Label_1_q", "Label_2_q", "Label_3_q", "Label_4_q", "Label_5_q", "Label_6_q"]
+	Local $aValName[6] = ["Input_TD_q", "Input_WD_q", "Input_RT_q", "Input_E_Onsite_q", "Input_R_Onsite_q", "Input_Remaining_q"]
+	Local $aCapText[6] = ["Total days", "Work days", "Ratio", "Est. on-site", "Real on-site", "Remaining"]
+	Local $aChip[8] = ["OnSite", "Remote", "Travel", "PTO", "Holiday", "Sick", "Blank", "Weekend"]
+	Local $aChipText[8] = ["On-Site", "Remote", "Travel", "PTO", "Holiday", "Sick", "Blank", "Weekend"]
+	Local $iQ, $iK, $iX, $iY, $idCap, $idVal
+
+	GUICtrlSetFont($TabQuarters, 9, 700, 0, "Segoe UI")
+
+	For $iQ = 1 To 4
+		; the old etched frame inside each tab is no longer needed
+		$idCap = Eval("Group_Q" & $iQ & "x")
+		If Not @error And $idCap <> 0 Then GUICtrlSetState($idCap, $GUI_HIDE)
+
+		For $iK = 0 To 5
+			$iX = 578 + Mod($iK, 3) * 90
+			$iY = 38 + Int($iK / 3) * 45
+
+			$idCap = Eval($aCapName[$iK] & $iQ)
+			GUICtrlSetData($idCap, $aCapText[$iK])
+			GUICtrlSetPos($idCap, $iX, $iY, 84, 14)
+			GUICtrlSetStyle($idCap, $SS_CENTER)
+			GUICtrlSetFont($idCap, 8, 400, 0, "Segoe UI")
+			GUICtrlSetColor($idCap, $UI_Muted)
+			GUICtrlSetBkColor($idCap, $UI_CardTint)
+
+			$idVal = Eval($aValName[$iK] & $iQ)
+			GUICtrlSetPos($idVal, $iX, $iY + 13, 84, 26)
+			GUICtrlSetStyle($idVal, BitOR($SS_CENTER, $SS_CENTERIMAGE))
+			GUICtrlSetFont($idVal, 15, 700, 0, "Segoe UI")
+			GUICtrlSetColor($idVal, $UI_Text)
+			GUICtrlSetBkColor($idVal, $UI_CardTint)
+		Next
+
+		; "Ratio to date" line (only visible for the current quarter - visibility is handled by _CheckQuarter)
+		$idCap = Eval("Label_ratio_q" & $iQ)
+		GUICtrlSetData($idCap, "Ratio to date:")
+		GUICtrlSetPos($idCap, 578, 127, 110, 16)
+		GUICtrlSetFont($idCap, 8, 400, 0, "Segoe UI")
+		GUICtrlSetColor($idCap, $UI_Muted)
+		$idVal = Eval("Input_RaTio_q" & $iQ)
+		GUICtrlSetPos($idVal, 692, 126, 54, 17)
+		GUICtrlSetStyle($idVal, BitOR($SS_CENTER, $SS_CENTERIMAGE))
+		GUICtrlSetFont($idVal, 9, 700, 0, "Segoe UI")
+		GUICtrlSetColor($idVal, $UI_Text)
+		GUICtrlSetBkColor($idVal, $UI_CardTint)
+
+		; category chips: 4 columns x 2 rows
+		For $iK = 0 To 7
+			$iX = 576 + Mod($iK, 4) * 69
+			$iY = 150 + Int($iK / 4) * 24
+
+			$idCap = Eval("Label_Q" & $iQ & "_Sumary_" & $aChip[$iK])
+			GUICtrlSetData($idCap, $aChipText[$iK])
+			GUICtrlSetPos($idCap, $iX, $iY, 46, 20)
+			GUICtrlSetStyle($idCap, BitOR($SS_CENTER, $SS_CENTERIMAGE))
+			GUICtrlSetFont($idCap, 8, 700, 0, "Segoe UI")
+
+			$idVal = Eval("Label_Q" & $iQ & "_Sumary_Value_" & $aChip[$iK])
+			GUICtrlSetPos($idVal, $iX + 46, $iY, 22, 20)
+			GUICtrlSetStyle($idVal, BitOR($SS_CENTER, $SS_CENTERIMAGE))
+			GUICtrlSetFont($idVal, 9, 700, 0, "Segoe UI")
+			GUICtrlSetColor($idVal, $UI_Text)
+			GUICtrlSetBkColor($idVal, $UI_CardTint)
+		Next
+	Next
+EndFunc   ;==>_UI_StyleQuarterPanels
+
+
+Func _UI_StyleYearSummary()
+	Local $aName[8] = ["OnSite", "Remote", "Holiday", "PTO", "Travel", "Sick", "Blank", "Weekend"]
+	Local $iCat, $idCtrl, $iX, $iY
+
+	GUICtrlSetData($Label_YSumary, "YEAR SUMMARY")
+	GUICtrlSetPos($Label_YSumary, 874, 10, 150, 20)
+	GUICtrlSetFont($Label_YSumary, 10, 700, 0, "Segoe UI")
+	GUICtrlSetColor($Label_YSumary, $UI_Accent)
+	GUICtrlSetBkColor($Label_YSumary, 0xFFFFFF)
+
+	; Two columns x four rows, statistics only (no chart)
+	For $iCat = 0 To 7
+		$iX = 872 + Int($iCat / 4) * 132
+		$iY = 40 + Mod($iCat, 4) * 34
+
+		$idCtrl = Eval("Label_YSumary_" & $aName[$iCat])
+		GUICtrlSetPos($idCtrl, $iX, $iY, 60, 28)
+		GUICtrlSetFont($idCtrl, 8, 700, 0, "Segoe UI")
+		GUICtrlSetTip($idCtrl, "Click to filter the grid by this category")
+
+		$idCtrl = Eval("Label_YSumary_Value_" & $aName[$iCat])
+		GUICtrlSetPos($idCtrl, $iX + 62, $iY, 68, 28)
+		GUICtrlSetStyle($idCtrl, BitOR($SS_CENTER, $SS_CENTERIMAGE))
+		GUICtrlSetFont($idCtrl, 10, 700, 0, "Segoe UI")
+		GUICtrlSetColor($idCtrl, $UI_Text)
+		GUICtrlSetBkColor($idCtrl, $UI_CardTint)
+	Next
+
+	GUICtrlSetPos($Label_YSumary_Reset, 872, 178, 60, 22)
+	GUICtrlSetFont($Label_YSumary_Reset, 8, 700, 0, "Segoe UI")
+	GUICtrlSetTip($Label_YSumary_Reset, "Clear the category filter")
+	_UI_Label("Click a category to filter the grid", 940, 182, 190, 14, -1, 8, 400, $UI_Muted, 0xFFFFFF)
+EndFunc   ;==>_UI_StyleYearSummary
+
+
+; Updates the header card of the selected day (weekday, date, category badge and note preview).
+Func _UI_RefreshDayCard()
+	If $Label_DayName = 0 Then Return
+
+	Local $aD = StringSplit(GUICtrlRead($Input_SelDate), "/")
+	If @error Or $aD[0] <> 3 Then Return
+	Local $iDY = Number($aD[1])
+	Local $iDM = Number($aD[2])
+	Local $iDD = Number($aD[3])
+	If Not _IsValidCalendarDay($iDY, $iDM, $iDD) Then Return
+
+	Local $sRaw = RegRead($DB & "\" & $iDY & "\" & StringFormat("%02d", $iDM), StringFormat("%02d", $iDD))
+	If @error Then $sRaw = ""
+	Local $sLetter = StringUpper(StringLeft($sRaw, 1))
+	Local $sNote = ""
+	If StringLen($sRaw) > 1 Then $sNote = StringTrimLeft($sRaw, 1)
+
+	Local $iBG = _ColorFromDate($sLetter)
+	Local $iFG = _ColorFromDateFont($sLetter)
+
+	; Nothing changed since the last refresh -> avoid flicker.
+	Local $sKey = $iDY & "/" & $iDM & "/" & $iDD & "|" & $sRaw & "|" & $iBG & "|" & $iFG
+	If $sKey = $g_sDayCardKey Then Return
+	$g_sDayCardKey = $sKey
+
+	Local $sStatus = "BLANK"
+	Switch $sLetter
+		Case "O"
+			$sStatus = "ON-SITE"
+		Case "R"
+			$sStatus = "REMOTE"
+		Case "T"
+			$sStatus = "TRAVEL"
+		Case "P"
+			$sStatus = "PTO"
+		Case "H"
+			$sStatus = "HOLIDAY"
+		Case "S"
+			$sStatus = "SICK DAY"
+		Case "W"
+			$sStatus = "WEEKEND"
+	EndSwitch
+
+	Local $iDow = _DateToDayOfWeek($iDY, $iDM, $iDD)
+	GUICtrlSetData($Label_DayName, _DateDayOfWeek($iDow, 0))
+
+	Local $sDate = _DateToMonth($iDM, 0) & " " & $iDD & ", " & $iDY
+	If $iDY = Number(@YEAR) And $iDM = Number(@MON) And $iDD = Number(@MDAY) Then $sDate &= "  (today)"
+	GUICtrlSetData($Label_DayDate, $sDate & "  -  Week " & _WeekNumberISO($iDY, $iDM, $iDD))
+
+	GUICtrlSetData($Label_DayStatus, $sStatus)
+	GUICtrlSetBkColor($Label_DayStatus, $iBG)
+	GUICtrlSetColor($Label_DayStatus, $iFG)
+
+	If $sNote <> "" Then
+		Local $sShort = StringReplace(StringReplace($sNote, @CRLF, "  |  "), @LF, "  |  ")
+		If StringLen($sShort) > 90 Then $sShort = StringLeft($sShort, 87) & "..."
+		GUICtrlSetData($Label_DayNote, $sShort)
+		GUICtrlSetColor($Label_DayNote, $UI_Text)
+		GUICtrlSetTip($Label_DayNote, $sNote)
+	Else
+		GUICtrlSetData($Label_DayNote, "No note for this day." & @CRLF & "Click Note to add one.")
+		GUICtrlSetColor($Label_DayNote, $UI_Muted)
+		GUICtrlSetTip($Label_DayNote, "")
+	EndIf
+EndFunc   ;==>_UI_RefreshDayCard
+
+
+; Selects a date given as "YYYY/MM/DD" using the same pipeline as a calendar click.
+Func _UI_SelectDate($sDate)
+	Local $aDate = StringSplit($sDate, "/")
+	If @error Or $aDate[0] <> 3 Then Return
+	GUICtrlSetData($Calendar, $sDate)
+	_GUICtrlMonthCal_SetCurSel($Calendar, Number($aDate[1]), Number($aDate[2]), Number($aDate[3]))
+	_CalendarRead()
+EndFunc   ;==>_UI_SelectDate
+
+
+; Moves the selected date ("D" = days, "M" = months).
+Func _UI_MoveSelection($sInterval, $iAmount)
+	Local $aSel = StringSplit(GUICtrlRead($Input_SelDate), "/")
+	If @error Or $aSel[0] <> 3 Then Return
+	Local $sNew = _DateAdd($sInterval, $iAmount, $aSel[1] & "/" & $aSel[2] & "/" & $aSel[3])
+	If @error Or $sNew = "" Or $sNew = "0" Then Return
+	_UI_SelectDate($sNew)
+EndFunc   ;==>_UI_MoveSelection
+
+
+; Opens the note editor for the selected day (same editor used by the grid menu).
+Func _UI_EditNote()
+	Local $aSel = StringSplit(GUICtrlRead($Calendar), "/")
+	If @error Or $aSel[0] <> 3 Then Return
+	$mousePosX = MouseGetPos(0)
+	$mousePosY = MouseGetPos(1)
+	If _Button_Tag($aSel[2], $aSel[3], $aSel[1]) Then _Update($aSel[1] & "/" & $aSel[2] & "/" & $aSel[3])
+EndFunc   ;==>_UI_EditNote
+
+
+; Keyboard shortcuts: arrows = day/week, PgUp/PgDn = month, Home = today, 1-7 = category, Del = clear.
+
+
+; Safety net: the white "card" labels behind the day card and the Year Summary receive the mouse click
+; instead of the buttons drawn over them (the event arrives with the card's id). When the mouse is inside
+; a button rectangle, run that button's action here.
+Func _UI_ClickFallback($nCtrl)
+	Local Static $hLast = 0
+	Local $aC = GUIGetCursorInfo($Form_WorkDays)
+	If @error Or Not IsArray($aC) Then Return
+
+	Local $aBtn[19] = [$Button_OnSite, $Button_Remote, $Button_Travel, $Button_PTO, $Button_holiday, $Button_Sick, $Button_Blank, $Button_Note, $Button_Reload, $Button_OutlookSync, _
+			$Label_YSumary_OnSite, $Label_YSumary_Remote, $Label_YSumary_Holiday, $Label_YSumary_PTO, $Label_YSumary_Travel, $Label_YSumary_Sick, $Label_YSumary_Blank, $Label_YSumary_Weekend, $Label_YSumary_Reset]
+	Local $i, $aP, $idHit = 0
+	For $i = 0 To 18
+		$aP = ControlGetPos($Form_WorkDays, "", $aBtn[$i])
+		If @error Or Not IsArray($aP) Then ContinueLoop
+		If $aC[0] >= $aP[0] And $aC[0] < $aP[0] + $aP[2] And $aC[1] >= $aP[1] And $aC[1] < $aP[1] + $aP[3] Then
+			$idHit = $aBtn[$i]
+			ExitLoop
+		EndIf
+	Next
+	If $idHit = 0 Then Return
+
+	; One physical click can produce two events (the label and the form): act only once.
+	If $hLast <> 0 And TimerDiff($hLast) < 400 Then Return
+	$hLast = TimerInit()
+
+	Switch $idHit
+		Case $Button_OnSite
+			_Button_OnSite()
+		Case $Button_Remote
+			_Button_Remote()
+		Case $Button_Travel
+			_Button_Travel()
+		Case $Button_PTO
+			_Button_PTO()
+		Case $Button_holiday
+			_Button_holiday()
+		Case $Button_Sick
+			_Button_Sick()
+		Case $Button_Blank
+			_Button_Blank()
+		Case $Button_Note
+			_UI_EditNote()
+		Case $Button_Reload
+			_Reload()
+		Case $Button_OutlookSync
+			_OutlookAgent_RequestSyncNow()
+		Case $Label_YSumary_OnSite
+			_UI_RunYearFilter("O")
+		Case $Label_YSumary_Remote
+			_UI_RunYearFilter("R")
+		Case $Label_YSumary_Holiday
+			_UI_RunYearFilter("H")
+		Case $Label_YSumary_PTO
+			_UI_RunYearFilter("P")
+		Case $Label_YSumary_Travel
+			_UI_RunYearFilter("T")
+		Case $Label_YSumary_Sick
+			_UI_RunYearFilter("S")
+		Case $Label_YSumary_Blank
+			_UI_RunYearFilter("B")
+		Case $Label_YSumary_Weekend
+			_UI_RunYearFilter("W")
+		Case $Label_YSumary_Reset
+			_UI_RunYearFilter("", True)
+	EndSwitch
+	$hLast = TimerInit()
+EndFunc   ;==>_UI_ClickFallback
+
+
+; Busy cursor while the grid is being filtered (the filter re-reads the whole year).
+Func _UI_RunYearFilter($sType, $bReset = False)
+	GUISetCursor(15, 1, $Form_WorkDays)
+	_Chart($sType, $bReset)
+	GUISetCursor(2, 1, $Form_WorkDays)
+EndFunc   ;==>_UI_RunYearFilter
+
+
+; Year Summary feedback: selected categories get a "> " mark, the others are dimmed while a filter is active.
+Func _UI_UpdateYearFilterLook()
+	Local $aName[8] = ["OnSite", "Remote", "Holiday", "PTO", "Travel", "Sick", "Blank", "Weekend"]
+	Local $aText[8] = ["On Site", "Remote", "Holiday", "PTO", "Travel", "Sick", "Blank", "Weekend"]
+	Local $aLetter[8] = ["O", "R", "H", "P", "T", "S", "B", "W"]
+	Local $iCat, $idCtrl, $bOn
+
+	For $iCat = 0 To 7
+		$idCtrl = Eval("Label_YSumary_" & $aName[$iCat])
+		If @error Or $idCtrl = 0 Then ContinueLoop
+		$bOn = ($Chart <> "" And StringInStr($Chart, $aLetter[$iCat]))
+		If $bOn Then
+			GUICtrlSetData($idCtrl, "> " & $aText[$iCat])
+		Else
+			GUICtrlSetData($idCtrl, $aText[$iCat])
+		EndIf
+		If $Chart <> "" And Not $bOn Then
+			GUICtrlSetBkColor($idCtrl, 0xE4E8EE)
+			GUICtrlSetColor($idCtrl, 0x9AA5B1)
+		EndIf
+	Next
+EndFunc   ;==>_UI_UpdateYearFilterLook

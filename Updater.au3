@@ -5,7 +5,7 @@
 #AutoIt3Wrapper_Res_Description=Updater
 #AutoIt3Wrapper_Res_CompanyName=Fabricio Zambroni
 #AutoIt3Wrapper_Res_LegalCopyright=Copyright © 2026 Fabricio Zambroni
-#AutoIt3Wrapper_Res_Fileversion=1.1.1.6
+#AutoIt3Wrapper_Res_Fileversion=1.1.1.7
 #AutoIt3Wrapper_Res_ProductVersion=1.1.1.1
 #AutoIt3Wrapper_Res_ProductName=Updater
 #AutoIt3Wrapper_Res_File_Add=E:\GitHub\Workdays\splash.jpg

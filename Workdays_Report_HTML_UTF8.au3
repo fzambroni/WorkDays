@@ -341,7 +341,20 @@ Func GenerateWorkdaysProfessionalReportHTML($Year)
 	Local $UnknownCount = 0
 	Local $sNotesRows = ""
 
+	; Current year  -> year-to-date report: only days from Jan 1 up to the generation date are analysed.
+	; Any other year -> the whole year is analysed.
+	Local $bYTD = (Number($Year) = Number(@YEAR))
+	Local $iCutMonth = 12
+	Local $iCutDay = 31
+	If $bYTD Then
+		$iCutMonth = Number(@MON)
+		$iCutDay = Number(@MDAY)
+	EndIf
+	Local $sPeriodLabel = "Full year " & $Year
+	If $bYTD Then $sPeriodLabel = "Year to date (" & _WD_ReportMonthName(1) & " 1 to " & _WD_ReportMonthName($iCutMonth) & " " & $iCutDay & ", " & $Year & ")"
+
 	For $m = 1 To 12
+		If $bYTD And $m > $iCutMonth Then ExitLoop ; future months are not part of a year-to-date report
 		Local $q = Int(($m - 1) / 3)
 		Local $DaysInMonth = _WD_ReportDaysInMonth(Number($Year), $m)
 
@@ -349,6 +362,7 @@ Func GenerateWorkdaysProfessionalReportHTML($Year)
 		; order on some Windows installations, which made the Notes and exceptions log
 		; show each month from the last day back to the first.
 		For $d = 1 To $DaysInMonth
+			If $bYTD And $m = $iCutMonth And $d > $iCutDay Then ExitLoop ; days after today are not analysed
 			Local $Day = ""
 			Local $RawVal = _WD_ReportReadDayValue($RegistryBase, $m, $d, $Day)
 			If @error Then ContinueLoop
@@ -424,10 +438,10 @@ Func GenerateWorkdaysProfessionalReportHTML($Year)
 
 	FileWriteLine($hFile, "<html><head><meta charset=""utf-8""><title>Analytical Workdays Report - " & _HtmlAsciiEntityEncode($Year) & "</title>")
 	FileWriteLine($hFile, "<style>")
-	FileWriteLine($hFile, "body{font-family:Arial,Helvetica,sans-serif;color:#1f2933;margin:0;background:#f4f6f8;} .page{width:1040px;margin:0 auto;background:#fff;padding:30px 34px;} h1{margin:0;font-size:28px;color:#102a43;} h2{font-size:18px;margin:28px 0 10px;color:#102a43;border-bottom:2px solid #d9e2ec;padding-bottom:6px;} h3{font-size:14px;margin:16px 0 8px;color:#334e68;} .subtitle{color:#627d98;margin-top:6px;} .header{border-bottom:4px solid #243b53;padding-bottom:18px;margin-bottom:18px;} .cards{width:100%;border-collapse:separate;border-spacing:10px;margin:8px -10px 12px -10px;} .card{border:1px solid #d9e2ec;border-radius:8px;padding:12px;background:#fbfcfd;vertical-align:top;} .label{font-size:11px;text-transform:uppercase;color:#829ab1;letter-spacing:.5px;} .value{font-size:24px;font-weight:bold;margin-top:4px;color:#102a43;} .small{font-size:12px;color:#627d98;} table{border-collapse:collapse;width:100%;margin:10px 0 18px;} th{background:#edf2f7;color:#243b53;text-align:left;font-size:12px;text-transform:uppercase;letter-spacing:.4px;} th,td{border:1px solid #d9e2ec;padding:7px 8px;font-size:12px;vertical-align:top;} .right{text-align:right;} .center{text-align:center;} .pill{display:inline-block;border-radius:10px;padding:3px 8px;font-size:11px;font-weight:bold;} .status-ok{color:#0b6b3a;font-weight:bold;} .status-watch{color:#9a5b00;font-weight:bold;} .status-bad{color:#b42318;font-weight:bold;} .callout{border-left:5px solid #486581;background:#f0f4f8;padding:12px 14px;margin:14px 0;font-size:13px;} .recommendation{border-left:5px solid #0f609b;background:#eef8ff;padding:12px 14px;margin:10px 0;font-size:13px;} .muted{color:#829ab1;} .footer{margin-top:28px;border-top:1px solid #d9e2ec;padding-top:10px;color:#829ab1;font-size:11px;} .pagebreak{page-break-before:always;}")
+	FileWriteLine($hFile, "body{font-family:Arial,Helvetica,sans-serif;color:#1f2933;margin:0;background:#f4f6f8;} .page{width:1040px;margin:0 auto;background:#fff;padding:30px 34px;} h1{margin:0;font-size:28px;color:#102a43;} h2{font-size:18px;margin:28px 0 10px;color:#102a43;border-bottom:2px solid #d9e2ec;padding-bottom:6px;} h3{font-size:14px;margin:16px 0 8px;color:#334e68;} .subtitle{color:#627d98;margin-top:6px;} .header{border-bottom:4px solid #243b53;padding-bottom:18px;margin-bottom:18px;} .cards{width:100%;border-collapse:separate;border-spacing:10px;margin:8px -10px 12px -10px;} .card{border:1px solid #d9e2ec;border-radius:8px;padding:12px;background:#fbfcfd;vertical-align:top;} .label{font-size:11px;text-transform:uppercase;color:#829ab1;letter-spacing:.5px;} .value{font-size:24px;font-weight:bold;margin-top:4px;color:#102a43;} .small{font-size:12px;color:#627d98;} table{border-collapse:collapse;width:100%;margin:10px 0 18px;} th{background:#edf2f7;color:#243b53;text-align:left;font-size:12px;text-transform:uppercase;letter-spacing:.4px;} th,td{border:1px solid #d9e2ec;padding:7px 8px;font-size:12px;vertical-align:top;} .right{text-align:right;} .center{text-align:center;} .pill{display:inline-block;border-radius:10px;padding:3px 8px;font-size:11px;font-weight:bold;} .status-ok{color:#0b6b3a;font-weight:bold;} .status-watch{color:#9a5b00;font-weight:bold;} .status-bad{color:#b42318;font-weight:bold;} .callout{border-left:5px solid #486581;background:#f0f4f8;padding:12px 14px;margin:14px 0;font-size:13px;} .recommendation{border-left:5px solid #0f609b;background:#eef8ff;padding:12px 14px;margin:10px 0;font-size:13px;} .bar-track{height:8px;background:#edf2f7;border-radius:20px;overflow:hidden;} .bar-fill{height:8px;border-radius:20px;} .muted{color:#829ab1;} .footer{margin-top:28px;border-top:1px solid #d9e2ec;padding-top:10px;color:#829ab1;font-size:11px;} .pagebreak{page-break-before:always;}")
 	FileWriteLine($hFile, "</style></head><body><div class='page'>")
 
-	FileWriteLine($hFile, "<div class='header'><h1>Analytical Workdays Report</h1><div class='subtitle'>Year " & _HtmlAsciiEntityEncode($Year) & " &bull; generated on " & @YEAR & "/" & @MON & "/" & @MDAY & " at " & @HOUR & ":" & @MIN & "</div></div>")
+	FileWriteLine($hFile, "<div class='header'><h1>Analytical Workdays Report</h1><div class='subtitle'>Year " & _HtmlAsciiEntityEncode($Year) & " &bull; " & _HtmlAsciiEntityEncode($sPeriodLabel) & " &bull; generated on " & @YEAR & "/" & @MON & "/" & @MDAY & " at " & @HOUR & ":" & @MIN & "</div></div>")
 
 	FileWriteLine($hFile, "<table class='cards'><tr>")
 	FileWriteLine($hFile, "<td class='card'><div class='label'>Overall status</div><div class='value " & $StatusClass & "'>" & _HtmlAsciiEntityEncode($StatusText) & "</div><div class='small'>Based on a 3 on-site days per 5 workdays target.</div></td>")
@@ -438,7 +452,9 @@ Func GenerateWorkdaysProfessionalReportHTML($Year)
 	FileWriteLine($hFile, "</tr></table>")
 
 	FileWriteLine($hFile, "<h2>Executive summary</h2>")
-	FileWriteLine($hFile, "<div class='callout'>" & _WD_ReportExecutiveSummary($GapTotal, $ExpectedTotal, $RealOnSite, $CompliancePct, $WorstQuarter, $WorstGap, $NotesCount, $UnknownCount) & "</div>")
+	Local $sPeriodNote = "<b>Period analysed:</b> " & _HtmlAsciiEntityEncode($sPeriodLabel) & "."
+	If $bYTD Then $sPeriodNote &= " All statistics consider only the days up to the generation date; later days of the year are not included."
+	FileWriteLine($hFile, "<div class='callout'>" & $sPeriodNote & "<br><br>" & _WD_ReportExecutiveSummary($GapTotal, $ExpectedTotal, $RealOnSite, $CompliancePct, $WorstQuarter, $WorstGap, $NotesCount, $UnknownCount) & "</div>")
 
 	FileWriteLine($hFile, "<h2>Quarterly compliance dashboard</h2>")
 	FileWriteLine($hFile, "<table><tr><th>Quarter</th><th class='right'>Tracked days</th><th class='right'>Workdays</th><th class='right'>Expected on-site</th><th class='right'>Actual on-site</th><th class='right'>Gap</th><th class='right'>Compliance</th><th>Status</th></tr>")
@@ -450,13 +466,22 @@ Func GenerateWorkdaysProfessionalReportHTML($Year)
 	FileWriteLine($hFile, "</table>")
 
 	FileWriteLine($hFile, "<h2>Monthly operating view</h2>")
-	FileWriteLine($hFile, "<table><tr><th>Month</th><th class='right'>Workdays</th><th class='right'>Expected on-site</th><th class='right'>Actual on-site</th><th class='right'>Gap</th><th class='right'>Remote</th><th class='right'>Travel</th><th class='right'>PTO</th><th class='right'>Holiday</th><th class='right'>Sick</th><th class='right'>Notes</th></tr>")
+	FileWriteLine($hFile, "<table><tr><th>Month</th><th class='right'>Workdays</th><th class='right'>Expected on-site</th><th class='right'>Actual on-site</th><th class='right'>Gap</th><th class='right'>Remote</th><th class='right'>Travel</th><th class='right'>PTO</th><th class='right'>Holiday</th><th class='right'>Sick</th><th class='right'>Notes</th><th>Coverage</th></tr>")
 	For $m = 1 To 12
 		If $MonthTotalDays[$m] = 0 Then ContinueLoop
 		Local $mExpected = Ceiling(($MonthWorkDays[$m] / 5) * 3)
 		Local $mGap = $MonthOnSite[$m] - $mExpected
 		Local $mClass = _WD_ReportStatusClass($mGap)
-		FileWriteLine($hFile, "<tr><td><b>" & _HtmlAsciiEntityEncode(_WD_ReportMonthName($m)) & "</b></td><td class='right'>" & $MonthWorkDays[$m] & "</td><td class='right'>" & $mExpected & "</td><td class='right'>" & $MonthOnSite[$m] & "</td><td class='right " & $mClass & "'>" & _WD_ReportSignedNumber($mGap) & "</td><td class='right'>" & $MonthCategoryCount[$m][1] & "</td><td class='right'>" & $MonthCategoryCount[$m][4] & "</td><td class='right'>" & $MonthCategoryCount[$m][3] & "</td><td class='right'>" & $MonthCategoryCount[$m][2] & "</td><td class='right'>" & $MonthCategoryCount[$m][5] & "</td><td class='right'>" & $MonthNotesCount[$m] & "</td></tr>")
+		Local $mPct = 0
+		If $mExpected > 0 Then $mPct = Round(($MonthOnSite[$m] / $mExpected) * 100, 0)
+		Local $mBar = $mPct
+		If $mBar > 100 Then $mBar = 100
+		Local $mBarColor = "#2f9e63"
+		If $mGap < 0 Then $mBarColor = "#d64545"
+		If $mGap < 0 And $mGap >= -2 Then $mBarColor = "#e0a100"
+		Local $sMonthLabel = _WD_ReportMonthName($m)
+		If $bYTD And $m = $iCutMonth Then $sMonthLabel &= " (to date)"
+		FileWriteLine($hFile, "<tr><td><b>" & _HtmlAsciiEntityEncode($sMonthLabel) & "</b></td><td class='right'>" & $MonthWorkDays[$m] & "</td><td class='right'>" & $mExpected & "</td><td class='right'>" & $MonthOnSite[$m] & "</td><td class='right " & $mClass & "'>" & _WD_ReportSignedNumber($mGap) & "</td><td class='right'>" & $MonthCategoryCount[$m][1] & "</td><td class='right'>" & $MonthCategoryCount[$m][4] & "</td><td class='right'>" & $MonthCategoryCount[$m][3] & "</td><td class='right'>" & $MonthCategoryCount[$m][2] & "</td><td class='right'>" & $MonthCategoryCount[$m][5] & "</td><td class='right'>" & $MonthNotesCount[$m] & "</td><td style='width:110px;'><div class='bar-track'><div class='bar-fill' style='width:" & $mBar & "%;background:" & $mBarColor & ";'></div></div><div class='small'>" & $mPct & "%</div></td></tr>")
 	Next
 	FileWriteLine($hFile, "</table>")
 
@@ -480,7 +505,7 @@ Func GenerateWorkdaysProfessionalReportHTML($Year)
 		FileWriteLine($hFile, "<div class='callout'>No notes or markers were found for this year. For auditability, consider adding short notes to PTO, Travel, Sick, Holiday, and exception days.</div>")
 	EndIf
 
-	FileWriteLine($hFile, "<div class='footer'>Generated by Work Days &bull; Developed by Fabricio Zambroni &bull; Version: " & _HtmlAsciiEntityEncode(FileGetVersion(@ScriptFullPath)) & "<br>Disclaimer: this report uses the data currently stored in the WorkDays registry database and applies the same reference rule used by the app: expected on-site days = ceiling(workdays / 5 * 3).</div>")
+	FileWriteLine($hFile, "<div class='footer'>Generated by Work Days &bull; Developed by Fabricio Zambroni &bull; Version: " & _HtmlAsciiEntityEncode(FileGetVersion(@ScriptFullPath)) & "<br>Period analysed: " & _HtmlAsciiEntityEncode($sPeriodLabel) & ".<br>Disclaimer: this report uses the data currently stored in the WorkDays registry database and applies the same reference rule used by the app: expected on-site days = ceiling(workdays / 5 * 3).</div>")
 	FileWriteLine($hFile, "</div></body></html>")
 	FileClose($hFile)
 
