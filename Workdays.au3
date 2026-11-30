@@ -1,7 +1,7 @@
 #Region ;**** Directives created by AutoIt3Wrapper_GUI ****
 #AutoIt3Wrapper_Icon=xcalendar4.ico
 #AutoIt3Wrapper_Res_Description=Work Day management
-#AutoIt3Wrapper_Res_Fileversion=2.1.6.0
+#AutoIt3Wrapper_Res_Fileversion=2.1.6.1
 #AutoIt3Wrapper_Res_ProductName=Work Days
 #AutoIt3Wrapper_Res_ProductVersion=2.1.0.0
 #AutoIt3Wrapper_Res_CompanyName=Fabricio Zambroni
@@ -235,8 +235,8 @@ _PosScreen()
 
 FileInstall("splash.jpg", $sSplashPath, 1)
 _splash("on")
-Sleep(10000)
-exit
+;~ Sleep(10000)
+;~ exit
 
 ; ----------------------------------------------------------------------------------------------------------------------
 ; Updater - GitHub based
