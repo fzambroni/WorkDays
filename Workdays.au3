@@ -1,7 +1,7 @@
 #Region ;**** Directives created by AutoIt3Wrapper_GUI ****
 #AutoIt3Wrapper_Icon=xcalendar4.ico
 #AutoIt3Wrapper_Res_Description=Work Day management
-#AutoIt3Wrapper_Res_Fileversion=2.1.6.2
+#AutoIt3Wrapper_Res_Fileversion=2.1.6.3
 #AutoIt3Wrapper_Res_ProductName=Work Days
 #AutoIt3Wrapper_Res_ProductVersion=2.1.0.0
 #AutoIt3Wrapper_Res_CompanyName=Fabricio Zambroni
@@ -1130,7 +1130,7 @@ GUICtrlSetBkColor($Button_OutlookSync, 0xD9ECFF)
 GUICtrlSetColor($Button_OutlookSync, 0x0B4F8A)
 GUICtrlSetFont($Button_OutlookSync, 8, 700, 0, "Segoe UI")
 
-$Label_OutlookSyncStatus = _UI_Label("Outlook: -", 410, 187, 142, 14, -1, 8, 400, 0x577590, 0xFFFFFF)
+$Label_OutlookSyncStatus = _UI_Label("Outlook: -", 405, 187, 150, 14, -1, 8, 400, 0x577590, 0xFFFFFF)
 GUICtrlSetTip($Label_OutlookSyncStatus, "Last Outlook Agent synchronization result.")
 
 GUISetState(@SW_SHOW, $Form_WorkDays)
@@ -6556,7 +6556,8 @@ Func _OutlookAgent_LastSyncLabelText()
 		Case Else
 			$sLabel &= "Fail"
 	EndSwitch
-	If $sAt <> "" Then $sLabel &= " " & StringMid($sAt, 12, 5)
+;~ 	If $sAt <> "" Then $sLabel &= " " & StringMid($sAt, 12, 5)
+	If $sAt <> "" Then $sLabel &= " " & StringMid($sAt, 6, 5) & " " & StringMid($sAt, 12, 5)
 	If $sChanges <> "" And StringUpper(StringStripWS($sResult, 3)) = "SUCCESS" Then $sLabel &= " (" & $sChanges & ")"
 	Return $sLabel
 EndFunc   ;==>_OutlookAgent_LastSyncLabelText
@@ -7014,6 +7015,7 @@ EndFunc   ;==>_OutlookAgent_SettingsWindow
 
 ; Creates a label with an explicit font/colors (labels sitting on a white card need an explicit background).
 Func _UI_Label($sText, $iX, $iY, $iW, $iH, $iStyle = -1, $iSize = 9, $iWeight = 400, $iFG = 0x1F2D3D, $iBG = 0xFFFFFF)
+
 	Local $idLabel = GUICtrlCreateLabel($sText, $iX, $iY, $iW, $iH, $iStyle)
 	GUICtrlSetFont($idLabel, $iSize, $iWeight, 0, "Segoe UI")
 	GUICtrlSetColor($idLabel, $iFG)
