@@ -356,7 +356,7 @@
 <a href="#reports">Reports</a>
 <a href="#import">Import Special Days</a>
 <a href="#backup">Backup and restore</a>
-<a href="#options">Options</a>
+<a href="#options">Preferences</a>
 <a href="#outlook-agent">Outlook Agent</a>
 <a href="#troubleshooting">Troubleshooting</a>
 </nav>
@@ -492,9 +492,14 @@
 2026/02/16-R-Remote planning day
 2026/03/04-T-Travel to customer site
 2026/07/04-H-Independence Day
-2026/10/10-W-Weekend note</pre>
-<p>Accepted type codes are <code>O</code>, <code>R</code>, <code>B</code>, <code>T</code>, <code>P</code>, <code>H</code>, <code>S</code>, and <code>W</code>.</p>
+2026/10/10-W-Weekend note
+2027/01/07-X-Pay Date</pre>
+<p>Accepted type codes are <code>O</code>, <code>R</code>, <code>B</code>, <code>T</code>, <code>P</code>, <code>H</code>, <code>S</code>, <code>W</code>, and <code>X</code>.</p>
 <p><code>W</code> is accepted only when the date is actually a Saturday or Sunday. Invalid lines are skipped and listed in the import result message.</p>
+<p><code>X</code> marks the date as <strong>highlighted</strong> (the same as the <strong>Highlight</strong> button on the main screen). It does not change the day classification, so an existing On Site, Remote, Holiday, etc. value for that date is kept, and the text of the line is saved as the day note (for example, <strong>Pay Date</strong>). It is meant for special dates such as pay dates, for example <code>2027/01/07-X-Pay Date</code>. A ready-made file, <code>2027_Holidays_USA.txt</code>, lists the 2027 US holidays (<code>H</code>) and pay dates (<code>X</code>).</p>
+<div class="callout">
+<strong>Note:</strong> the text after the second hyphen is the note, so avoid additional hyphens in it. Highlights are included in backups.
+        </div>
 </section>
 <section id="backup">
 <h2>Backup and restore</h2>
@@ -505,6 +510,7 @@
 <tbody>
 <tr><td>Create Backup</td><td>File &gt; Backup &gt; Create Backup</td><td>Saves a backup file that can be restored later.</td></tr>
 <tr><td>Restore Backup</td><td>File &gt; Backup &gt; Restore Backup</td><td>Replaces the current dataset with the selected backup.</td></tr>
+<tr><td>Automatic backup</td><td>Settings &gt; Preferences &gt; Backup</td><td>When WorkDays starts, a silent backup is created if one is due (every X days, default 7). The newest backups are kept (default 10) and older ones are deleted. You can change the folder, run <strong>Backup now</strong>, or turn the feature off.</td></tr>
 <tr><td>Autosave</td><td>Automatic</td><td>Maintains an autosave file in the application folder for recovery.</td></tr>
 </tbody>
 </table>
@@ -513,37 +519,20 @@
         </div>
 </section>
 <section id="options">
-<h2>Options and customization</h2>
-<p>Open <strong>Settings &gt; Options</strong> to adjust the visual behavior of the main Work Days interface. These settings affect how the calendar grid, status colors, chart, and window are displayed. They do not change the saved day classifications.</p>
-<h3>Main interface settings</h3>
+<h2>Preferences</h2>
+<p>Open <strong>Settings &gt; Preferences</strong> to adjust the appearance of Work Days, the automatic backup and the Outlook Agent. The window has a sidebar with five pages. Click <strong>Save</strong> to apply the changes, <strong>Cancel</strong> to discard them, or <strong>Restore defaults</strong> to reset the colors and display options (Backup and Outlook settings are not changed). Preferences do not change the saved day classifications.</p>
 <table>
-<thead><tr><th>Setting</th><th>What it controls</th><th>When to use it</th></tr></thead>
+<thead><tr><th>Page</th><th>What it controls</th></tr></thead>
 <tbody>
-<tr><td>On Site color</td><td>Background color used for On Site days in the grid, buttons, and visual summaries.</td><td>Use a strong color if On Site is the main category you track.</td></tr>
-<tr><td>Remote color</td><td>Background color used for Remote days.</td><td>Use a different color from On Site so hybrid patterns are easy to see.</td></tr>
-<tr><td>Holiday color</td><td>Background color used for Holiday days.</td><td>Use a color that clearly separates company holidays from normal working days.</td></tr>
-<tr><td>PTO color</td><td>Background color used for PTO days.</td><td>Use it to make vacation and personal time stand out in reports and charts.</td></tr>
-<tr><td>Travel color</td><td>Background color used for Travel days.</td><td>Use it to distinguish work travel from normal On Site or Remote days.</td></tr>
-<tr><td>Sick color</td><td>Background color used for Sick days.</td><td>Use it when sick days should be visible in the yearly grid and reports.</td></tr>
-<tr><td>Blank color</td><td>Background color used for days without a normal work classification.</td><td>Use a neutral color if blank days should stay visually quiet.</td></tr>
-<tr><td>Weekend color</td><td>Background color used for weekends.</td><td>Use a muted color to separate weekends from working days.</td></tr>
-<tr><td>Today color</td><td>Border or highlight color used to identify the current date.</td><td>Use a visible color so today is easy to find in the full-year grid.</td></tr>
-<tr><td>Selected color</td><td>Border or highlight color used for the currently selected date.</td><td>Use a contrasting color so the active day is easy to identify before pressing a day-type button.</td></tr>
-<tr><td>Highlight color</td><td>Color used when you manually highlight a specific date.</td><td>Use this for special attention dates that should stand out regardless of their day type.</td></tr>
-<tr><td>Invalid date color</td><td>Color used for calendar cells that are not real dates, such as February 30.</td><td>Use a light neutral color so invalid cells do not distract from valid days.</td></tr>
-<tr><td>Graphic line color</td><td>Line color used by the yearly chart.</td><td>Use it when the chart line needs more or less contrast.</td></tr>
-<tr><td>No Line</td><td>Disables the chart line color/line display option for the graphic.</td><td>Use it if the chart is easier to read without the connecting line.</td></tr>
-<tr><td>Quarter line color</td><td>Color used to separate or emphasize quarter boundaries.</td><td>Use it to make Q1, Q2, Q3, and Q4 easier to scan.</td></tr>
-<tr><td>White Font</td><td>Switches the text color to white for the selected category color.</td><td>Enable it when a category background is dark and black text is hard to read.</td></tr>
-<tr><td>Border size</td><td>Thickness of the quarter boundary line.</td><td>Increase it when quarter separation is not visible enough; reduce it for a cleaner grid.</td></tr>
-<tr><td>Font size</td><td>Text size used in the yearly grid.</td><td>Increase it for readability; reduce it when you need more information to fit on smaller screens.</td></tr>
-<tr><td>Cell size</td><td>Width/height used by the yearly grid cells.</td><td>Increase it for readability; reduce it to fit more of the year on screen.</td></tr>
-<tr><td>Reset Screen Position</td><td>Moves the main Work Days window back to a safe/default position.</td><td>Use it if the application opens partly outside the monitor after changing displays or docking stations.</td></tr>
-<tr><td>Close</td><td>Saves the visual settings and closes the Options window.</td><td>Use it after changing colors, font size, cell size, or layout options.</td></tr>
+<tr><td>Colors</td><td>Background color of each day type (On Site, Remote, Holiday, PTO, Travel, Sick, Blank, Weekend, Invalid date), the Today, Selected and Highlight colors, the quarter line color and the <strong>White font</strong> option for dark backgrounds.</td></tr>
+<tr><td>Display</td><td>Font size, cell width, quarter line thickness (0 hides it) and the option to reset the window position (applied on Save). Use it if the application opens partly off-screen after changing monitors.</td></tr>
+<tr><td>Backup</td><td>Automatic backup: on/off, run every X days, how many backups to keep, backup folder, <strong>Backup now</strong> and <strong>Open folder</strong>.</td></tr>
+<tr><td>Outlook Agent</td><td>Install, start, stop and control the Outlook Agent, plus sync behavior, Outlook display and the sync status label.</td></tr>
+<tr><td>Agent safety</td><td>Marker alerts, sync safety, cleanup and diagnostics of the Outlook Agent.</td></tr>
 </tbody>
 </table>
 <div class="callout">
-<strong>Tip:</strong> color and layout settings are personal display preferences. They do not modify the Work Days database, Outlook Agent settings, or synchronized Outlook appointments.
+<strong>Tip:</strong> the colors and display settings are personal preferences. They do not modify the Work Days database or synchronized Outlook appointments.
 </div>
 </section>
 <section id="outlook-agent">
@@ -565,7 +554,7 @@
 </tbody>
 </table>
 <h3>Install and control the agent</h3>
-<p>Open <strong>Settings &gt; Outlook Agent</strong> in Work Days. From there, you can install, update, start, stop, uninstall, review the agent log, clean Outlook WorkDays items, and control all agent settings. The settings window uses a single <strong>Close</strong> button to save settings and close the window.</p>
+<p>Open <strong>Settings &gt; Preferences</strong> in Work Days and use the <strong>Outlook Agent</strong> and <strong>Agent safety</strong> pages. From there, you can install, update, start, stop, uninstall, review the agent log, clean Outlook WorkDays items, and control all agent settings. Changes are saved with the <strong>Save</strong> button of the Preferences window.</p>
 <table>
 <thead><tr><th>Button</th><th>Function</th></tr></thead>
 <tbody>
@@ -577,7 +566,7 @@
 <tr><td>Open backup folder</td><td>Opens the folder containing backups created before Outlook-driven changes to the Work Days database.</td></tr>
 <tr><td>Open last sync plan</td><td>Opens the last generated sync plan, showing what the agent intended to publish, pull, clear, block, or repair.</td></tr>
 <tr><td>Clean Outlook WorkDays items...</td><td>Removes WorkDays-managed items from Outlook only and resets the synchronization state database. This does not erase the Work Days database. During cleanup, the settings window disables its controls until the action finishes.</td></tr>
-<tr><td>Close</td><td>Saves all Outlook Agent settings and closes the settings window.</td></tr>
+<tr><td>Save</td><td>Saves all Preferences, including the Outlook Agent settings, and closes the window.</td></tr>
 </tbody>
 </table>
 <h3>Sync behavior settings</h3>
@@ -645,7 +634,9 @@
 <tr><td>Verbose diagnostic log</td><td>Writes detailed troubleshooting information, including item inspection, candidate decisions, date parsing, registry writes, state updates, safety plans, backups, worker status, and guard decisions.</td></tr>
 </tbody>
 </table>
-<p><strong>Log location:</strong> the log file is stored under the installed agent folder in <code>.\Logs\Workdays_Outlook_Agent.log</code>. Use <strong>Open log</strong> from <strong>Settings &gt; Outlook Agent</strong> to review it.</p>
+<p><strong>Log location:</strong> the log file is stored under the installed agent folder in <code>.\Logs\Workdays_Outlook_Agent.log</code>. Use <strong>Open log</strong> from <strong>Settings &gt; Preferences &gt; Outlook Agent</strong> to review it.</p>
+<h3>Sync status label</h3>
+<p>The label on the main screen shows the result of the last sync. It is <strong>green</strong> only when the last sync succeeded <strong>today</strong>. It is <strong>red</strong> when the sync failed or the last success was on a previous day, and <strong>gray</strong> while a sync is running or if none has run yet.</p>
 <h3>Main-screen Sync</h3>
 <p>The <strong>Sync</strong> button beside the day classification buttons requests an immediate Outlook Agent sync. Use it after changing a day in Work Days when you want the Outlook calendar updated right away. While the Outlook Agent worker is synchronizing, the button shows <strong>Sync...</strong> and is disabled to avoid overlapping sync requests.</p>
 <p>When the Outlook Agent changes the Work Days database from an Outlook edit, Work Days shows an <strong>OUTLOOK CHANGE</strong> refresh message in the same area normally used for update notifications. Click it to refresh the screen and reload the latest database values.</p>
@@ -656,7 +647,7 @@
 <div class="code">W - On Site<br/>W - Remote<br/>W: Travel<br/>WD - PTO<br/>WorkDay - Sick<br/>[WD:O]<br/>[WD:R]</div>
 <p>Put the marker/note in the Outlook appointment body. On the next sync, the agent updates Work Days.</p>
 <div class="warning callout">
-<strong>Important:</strong> to import appointments created manually in Outlook, leave <strong>Only read items created by the agent</strong> unchecked in <strong>Settings &gt; Outlook Agent</strong>. Also make sure the appointment date is inside the configured sync range.
+<strong>Important:</strong> to import appointments created manually in Outlook, leave <strong>Only read items created by the agent</strong> unchecked in <strong>Settings &gt; Preferences &gt; Agent safety / Outlook Agent</strong>. Also make sure the appointment date is inside the configured sync range.
 </div>
 <h3>Good defaults for most users</h3>
 <ul>
@@ -682,14 +673,14 @@
 <tr><td>Import changed existing days.</td><td>This is expected when imported lines use dates that already exist. Import overwrites those specific dates.</td></tr>
 <tr><td>Restore changed more than expected.</td><td>Restore replaces the current dataset with the selected backup. Create a backup before restoring if you need a safety copy.</td></tr>
 <tr><td>Report does not open.</td><td>Check whether the application folder is writable and whether your default browser/report viewer is available.</td></tr>
-<tr><td>The window opens off-screen.</td><td>Go to <strong>Settings &gt; Options</strong>, select <strong>Reset Screen Position</strong>, then close the Options window.</td></tr>
-<tr><td>The yearly view looks too tight or too large.</td><td>Use <strong>Settings &gt; Options</strong> and adjust <strong>Font size</strong> or <strong>Cell size</strong>.</td></tr>
-<tr><td>Outlook Agent does not create appointments.</td><td>Confirm Microsoft Outlook Desktop is installed and opens normally, then go to <strong>Settings &gt; Outlook Agent</strong>, click <strong>Install / Update</strong>, then <strong>Start</strong>. Use <strong>Open log</strong> if it still does not sync.</td></tr>
+<tr><td>The window opens off-screen.</td><td>Go to <strong>Settings &gt; Preferences &gt; Display</strong>, check the option to reset the window position, then click <strong>Save</strong>.</td></tr>
+<tr><td>The yearly view looks too tight or too large.</td><td>Use <strong>Settings &gt; Preferences &gt; Display</strong> and adjust <strong>Font size</strong> or <strong>Cell size</strong>.</td></tr>
+<tr><td>Outlook Agent does not create appointments.</td><td>Confirm Microsoft Outlook Desktop is installed and opens normally, then go to <strong>Settings &gt; Preferences &gt; Outlook Agent</strong>, click <strong>Install / Update</strong>, then <strong>Start</strong>. Use <strong>Open log</strong> if it still does not sync.</td></tr>
 <tr><td>Outlook appointments appear as Busy.</td><td>Run the agent again or click <strong>Start</strong>. Managed Work Days appointments should be reset to <strong>Free time</strong>.</td></tr>
 <tr><td>Outlook changes are not coming back to Work Days.</td><td>Use a supported all-day subject such as <code>WorkDays - Remote</code> or <code>W - On Site</code>. Make sure the appointment is all-day, the date is inside the sync range, and <strong>Only read items created by the agent</strong> is unchecked. Put notes in the body, then wait for the next sync or click the main-screen <strong>Sync</strong> button.</td></tr>
 <tr><td>A manual Outlook appointment is ignored.</td><td>Turn on <strong>Verbose log</strong>, click the main-screen <strong>Sync</strong> button, then open <code>Workdays_Outlook_Agent.log</code>. The log shows whether the item was outside the date range, not all-day, filtered out, or not recognized as a Work Days subject/category.</td></tr>
 <tr><td>The Work Days screen did not update after an Outlook edit.</td><td>Look for the blue <strong>OUTLOOK CHANGE</strong> refresh message near the selected-date controls. Click it to reload the Work Days screen with the database changes written by the Outlook Agent.</td></tr>
-<tr><td>Marker reminders are too early or too late.</td><td>Open <strong>Settings &gt; Outlook Agent</strong> and adjust <strong>Reminder minutes before all-day event</strong>. Remember that all-day Outlook items start at midnight.</td></tr>
+<tr><td>Marker reminders are too early or too late.</td><td>Open <strong>Settings &gt; Preferences &gt; Agent safety</strong> and adjust <strong>Reminder minutes before all-day event</strong>. Remember that all-day Outlook items start at midnight.</td></tr>
 <tr><td>Cleaned Outlook items came back.</td><td>Make sure <strong>Keep agent stopped after cleanup</strong> is enabled. If the agent is started again, active Work Days entries may be republished to Outlook.</td></tr>
 </tbody>
 </table>

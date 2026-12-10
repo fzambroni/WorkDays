@@ -1,7 +1,7 @@
 #Region ;**** Directives created by AutoIt3Wrapper_GUI ****
 #AutoIt3Wrapper_Icon=xcalendar4.ico
 #AutoIt3Wrapper_Res_Description=Work Day management
-#AutoIt3Wrapper_Res_Fileversion=2.1.6.4
+#AutoIt3Wrapper_Res_Fileversion=2.1.7.0
 #AutoIt3Wrapper_Res_ProductName=Work Days
 #AutoIt3Wrapper_Res_ProductVersion=2.1.0.0
 #AutoIt3Wrapper_Res_CompanyName=Fabricio Zambroni
@@ -1582,6 +1582,7 @@ Func _About()
 	$Text_About = GUICtrlCreateEdit($About_Text, 5, 293, 640, 90, BitOR($ES_MULTILINE, $ES_READONLY), -1)
 	GUICtrlSetFont($Text_About, 12)
 	GUICtrlSetColor($Text_About, 0x2211FF)
+	$About = StringReplace($About,@LF,@CRLF)
 	$Edit_About = GUICtrlCreateEdit($About, 5, 396, 640, 180, BitOR($ES_MULTILINE, $ES_READONLY, $ES_AUTOVSCROLL, $WS_VSCROLL), -1)
 
 	GUISetState(@SW_SHOW)
@@ -4323,6 +4324,20 @@ Func _ImportHolidays()
 						Else
 							If $HolidaysLineSplited[2] = "O" Or $HolidaysLineSplited[2] = "R" Or $HolidaysLineSplited[2] = "B" Or $HolidaysLineSplited[2] = "T" Or $HolidaysLineSplited[2] = "P" Or $HolidaysLineSplited[2] = "H" Or $HolidaysLineSplited[2] = "S" Then
 								$RegError = RegWrite($DB & "\" & $HolidaysDateSplited[1] & "\" & $HolidaysDateSplited[2], $HolidaysDateSplited[3], "REG_SZ", $HolidaysLineSplited[2] & $HolidaysLineSplited[3])
+								$ImportCount += 1
+							ElseIf $HolidaysLineSplited[2] = "X" Then
+								; Category X = highlighted date + note (day type is not changed)
+								; Keep the day type (blank if none yet) and store the line note as the day note
+								$XCurrent = RegRead($DB & "\" & $HolidaysDateSplited[1] & "\" & $HolidaysDateSplited[2], $HolidaysDateSplited[3])
+								If StringLen($XCurrent) > 0 Then
+									$XType = StringLeft($XCurrent, 1)
+								Else
+									$XType = "B"
+								EndIf
+								If $HolidaysLineSplited[0] >= 3 And $HolidaysLineSplited[3] <> "" Then
+									RegWrite($DB & "\" & $HolidaysDateSplited[1] & "\" & $HolidaysDateSplited[2], $HolidaysDateSplited[3], "REG_SZ", $XType & $HolidaysLineSplited[3])
+								EndIf
+								$RegError = RegWrite($DB, _DateHighlightRegName($HolidaysDateSplited[1], $HolidaysDateSplited[2], $HolidaysDateSplited[3]), "REG_SZ", "1")
 								$ImportCount += 1
 							Else
 								If $HolidaysLineSplited[2] = "W" Then

@@ -1,0 +1,37 @@
+2027/01/01-H-New Year's Day
+2027/01/07-X-Pay Date
+2027/01/18-H-Birthday of Martin Luther King, Jr.
+2027/01/21-X-Pay Date
+2027/02/04-X-Pay Date
+2027/02/15-H-Presidents' Day
+2027/02/18-X-Pay Date
+2027/03/04-X-Pay Date
+2027/03/18-X-Pay Date
+2027/04/01-X-Pay Date
+2027/04/15-X-Pay Date
+2027/04/29-X-Pay Date
+2027/05/13-X-Pay Date
+2027/05/27-X-Pay Date
+2027/05/31-H-Memorial Day
+2027/06/10-X-Pay Date
+2027/06/18-H-Juneteenth National Independence Day (Observed)
+2027/06/24-X-Pay Date
+2027/07/05-H-Independence Day (Observed)
+2027/07/08-X-Pay Date
+2027/07/22-X-Pay Date
+2027/08/05-X-Pay Date
+2027/08/19-X-Pay Date
+2027/09/02-X-Pay Date
+2027/09/06-H-Labor Day
+2027/09/16-X-Pay Date
+2027/09/30-X-Pay Date
+2027/10/14-X-Pay Date
+2027/10/28-X-Pay Date
+2027/11/11-X-Pay Date
+2027/11/24-X-Pay Date
+2027/11/25-H-Thanksgiving Day
+2027/11/26-H-Day After Thanksgiving
+2027/12/09-X-Pay Date
+2027/12/23-X-Pay Date
+2027/12/24-H-Christmas (Observed)
+2027/12/31-H-New Year's Day 2028 (Observed)
