@@ -1,7 +1,7 @@
 #Region ;**** Directives created by AutoIt3Wrapper_GUI ****
 #AutoIt3Wrapper_Icon=xcalendar4.ico
 #AutoIt3Wrapper_Res_Description=Work Day management
-#AutoIt3Wrapper_Res_Fileversion=2.1.6.3
+#AutoIt3Wrapper_Res_Fileversion=2.1.6.4
 #AutoIt3Wrapper_Res_ProductName=Work Days
 #AutoIt3Wrapper_Res_ProductVersion=2.1.0.0
 #AutoIt3Wrapper_Res_CompanyName=Fabricio Zambroni
@@ -198,7 +198,7 @@ Global $ResetPosition = 0
 Global $Progress_Splash, $Form_Splash, $Label_Percentage, $Splash, $Button_Close_Splash
 
 ;Chart Variables
-Global $Total, $Count_O, $Count_R, $Count_H, $Count_P, $Count_T, $Count_S, $Count_B, $Count_W, $Percentage_O, $Degrees_O, $Percentage_R, $Degrees_R, $Percentage_H, $Degrees_H, $Percentage_P, $Degrees_P, $Percentage_T, $Degrees_T, $Percentage_S, $Degrees_S, $Percentage_B, $Degrees_B, $Percentage_W, $Degrees_W, $Chart, $Color_Graphic_Transparent = 1
+Global $Total, $Count_O, $Count_R, $Count_H, $Count_P, $Count_T, $Count_S, $Count_B, $Count_W, $Percentage_O, $Degrees_O, $Percentage_R, $Degrees_R, $Percentage_H, $Degrees_H, $Percentage_P, $Degrees_P, $Percentage_T, $Degrees_T, $Percentage_S, $Degrees_S, $Percentage_B, $Degrees_B, $Percentage_W, $Degrees_W, $Chart
 Global $g_sMainGridFilter = "" ; Active Year Summary/chart filter applied to the main grid. Empty = show all categories.
 
 
@@ -422,9 +422,6 @@ If @error Then $Color_HighlightDate = 0xFF0000
 Global $g_clrInvalidDayBG = RegRead($DB, "Color_InvalidDay")
 If @error Then $g_clrInvalidDayBG = 0xF0F0F0
 
-Global $Color_bk_Graphic = RegRead($DB, "Color_Graphic")
-If @error Then $Color_bk_Graphic = 0x000000
-
 Global $g_clrQuarterBorder = RegRead($DB, "Color_Quarter")
 If @error Then $g_clrQuarterBorder = 0xE0E0E0
 
@@ -484,18 +481,11 @@ If $Picker_Font_Weekend_Read = 1 Then
 	$Font_Weekend = $White
 EndIf
 
-Global $Picker_Font_Graphic_Read = RegRead($DB, "Font_Graphic")
-If @error Then $Picker_Font_Graphic_Read = 1
-Global $Font_Graphic = 1
-
-
 Global $Picker_Grid_Size_X_Read = RegRead($DB, "Grid_Size_X")
 If @error Or Number($Picker_Grid_Size_X_Read) < 25 Then $Picker_Grid_Size_X_Read = 35
 $Picker_Grid_Size_X_Read = Number($Picker_Grid_Size_X_Read)
 If $Picker_Grid_Size_X_Read > 45 Then $Picker_Grid_Size_X_Read = 45
 
-Global $Picker_Grid_Size_Y_Read = RegRead($DB, "Grid_Size_Y")
-If @error Then $Picker_Grid_Size_Y_Read = 0xFF0000
 
 
 ; ---- UI theme ----
@@ -533,7 +523,6 @@ Global $BkpMenu_Exit = GUICtrlCreateMenuItem("&Exit", $DBpMenu_db)
 
 Global $DBpMenu_settings = GUICtrlCreateMenu("Settings")
 Global $BkpMenu_settings_BKcolors = GUICtrlCreateMenuItem("Preferences", $DBpMenu_settings)
-Global $BkpMenu_settings_OutlookAgent = GUICtrlCreateMenuItem("Outlook Agent (Experimental)", $DBpMenu_settings)
 ;~ Global $DBpMenu_backup_3 = GUICtrlCreateMenuItem("", $DBpMenu_settings)
 
 Global $DBpMenu_backup_3 = GUICtrlCreateMenuItem("", $DBpMenu_settings)
@@ -1096,6 +1085,7 @@ If GUICtrlRead($Button_Close_Splash) = $GUI_CHECKED Then
 EndIf
 ;~ Sleep(100)
 _AutoBKP()
+_AutoBackup_Run() ; silent scheduled backup (Preferences > Backup)
 GUICtrlSetData($Progress_Splash, 95)
 GUICtrlSetData($Label_Percentage, "95%")
 If GUICtrlRead($Button_Close_Splash) = $GUI_CHECKED Then
@@ -1363,9 +1353,6 @@ While 1
 			#ce
 
 
-		Case $BkpMenu_settings_OutlookAgent
-			_OutlookAgent_SettingsWindow()
-
 		Case $BkpMenu_settings_BKcolors
 			$Return_Color = _BKColorPallet()
 			If $Return_Color = 1 Then
@@ -1392,13 +1379,13 @@ While 1
 				If @error Then $Color_bk_Blank = 0xFFFFFF
 
 				$Color_bk_Weekend = RegRead($DB, "Color_Weekend")
-				If @error Then $Color_bk_Weekend = 0xF0F4A1
+				If @error Then $Color_bk_Weekend = 0xA0A0A0
 
 				$Color_bk_Today = RegRead($DB, "Color_Today")
-				If @error Then $Color_bk_Today = 0xA0A0A0
+				If @error Then $Color_bk_Today = 0xFF0000
 
 				$Color_bk_Selected = RegRead($DB, "Color_Selected")
-				If @error Then $Color_bk_Selected = 0x00FFA0
+				If @error Then $Color_bk_Selected = 0x00F0F0
 
 				$Color_HighlightDate = RegRead($DB, "Color_HighlightDate")
 				If @error Then $Color_HighlightDate = 0xFF0000
@@ -1676,313 +1663,772 @@ Func _CheckSingleInstance()
 	Next
 EndFunc   ;==>_CheckSingleInstance
 
-Func _BKColorPallet()
+; ======================================================================================================================
+; PREFERENCES WINDOW
+; Sidebar navigation (Colors / Display / Backup / Outlook sync) with Save / Cancel / Restore defaults.
+; Returns 1 when something that changes the calendar appearance was modified, otherwise 0.
+; ======================================================================================================================
+Func _BKColorPallet($iStartPage = 0)
+	_OutlookAgent_EnsureDefaults()
 
-	; Create custom (4 x 5) color palette
-	Dim $aPalette[20] = _
+	; Custom (4 x 5) color palette used by the color pickers
+	Local $aPalette[20] = _
 			[0xFFFFFF, 0x000000, 0xC0C0C0, 0x808080, _
 			0xFF0000, 0x800000, 0xFFFF00, 0x808000, _
 			0x00FF00, 0x008000, 0x00FFFF, 0x008080, _
 			0x0000FF, 0x000080, 0xFF00FF, 0x800080, _
 			0xC0DCC0, 0xA6CAF0, 0xFFFBF0, 0xA0A0A4]
+	Local $iPickFlags = BitOR($CP_FLAG_CHOOSERBUTTON, $CP_FLAG_ARROWSTYLE, $CP_FLAG_MOUSEWHEEL)
 
-	$Form_Colors = GUICreate('Colors', 230, 640, 300, 30, $DS_MODALFRAME, BitOR($WS_EX_TOPMOST, $WS_EX_MDICHILD), $Form_WorkDays)
+	; Day categories (index 0..7)
+	Local $aCatName[8] = ["On Site", "Remote", "Holiday", "PTO", "Travel", "Sick", "Blank", "Weekend"]
+	Local $aCatKey[8] = ["OnSite", "Remote", "holiday", "PTO", "Travel", "Sick", "Blank", "Weekend"]
+	Local $aCatBG[8] = [$Color_bk_OnSite, $Color_bk_Remote, $Color_bk_holiday, $Color_bk_PTO, $Color_bk_Travel, $Color_bk_Sick, $Color_bk_Blank, $Color_bk_Weekend]
+	Local $aCatDefBG[8] = [0x00CC66, 0x0080FF, 0xFFFFCC, 0x66FFFF, 0xFF8000, 0xFF6666, 0xFFFFFF, 0xA0A0A0]
+	Local $aCatFont[8] = [$Picker_Font_OnSite_Read, $Picker_Font_Remote_Read, $Picker_Font_Holiday_Read, $Picker_Font_PTO_Read, $Picker_Font_Travel_Read, $Picker_Font_Sick_Read, $Picker_Font_Blank_Read, $Picker_Font_Weekend_Read]
+	Local $aPick[8], $aChk[8], $aPrev[8], $aLastBG[8], $aLastFG[8]
+	Local $i, $iY, $iBGnow, $iFGnow
 
-	GUICtrlSetBkColor(-1, 0x50CA1B)
+	For $i = 0 To 7
+		$aCatBG[$i] = Number($aCatBG[$i])
+		If Number($aCatFont[$i]) = 1 Then
+			$aCatFont[$i] = 1
+		Else
+			$aCatFont[$i] = 0
+		EndIf
+		$aLastBG[$i] = -1
+		$aLastFG[$i] = -1
+	Next
 
-	GUICtrlCreateLabel("On Site:", 10, 15)
-	GUICtrlCreateLabel("Remote:", 10, 45)
-	GUICtrlCreateLabel("Holiday:", 10, 75)
-	GUICtrlCreateLabel("PTO:", 10, 105)
-	GUICtrlCreateLabel("Travel:", 10, 135)
-	GUICtrlCreateLabel("Sick:", 10, 165)
-	GUICtrlCreateLabel("Blank:", 10, 195)
-	GUICtrlCreateLabel("Weekend:", 10, 225)
-	GUICtrlCreateLabel("Today:", 10, 255)
-	GUICtrlCreateLabel("Selected:", 10, 285)
-	GUICtrlCreateLabel("Highlight:", 10, 315)
-	GUICtrlCreateLabel("Invalid date:", 10, 345)
-	GUICtrlCreateLabel("Graphic line:", 10, 375)
-	GUICtrlCreateLabel("Quarter line:", 10, 405)
-;~ 	GUICtrlCreateLabel("Quarter Line:", 10, 435)
-;~ 	$Slider_Border_Size = GUICtrlCreateSlider(65, 430, 140, 20, BitOR($GUI_SS_DEFAULT_SLIDER, $TBS_FIXEDLENGTH))
-	$Slider_Border_Size = GUICtrlCreateSlider(130, 400, 70, 20, BitOR($GUI_SS_DEFAULT_SLIDER, $TBS_FIXEDLENGTH))
-	GUICtrlSetLimit($Slider_Border_Size, 5, 0)
-	GUICtrlSetData($Slider_Border_Size, $g_iQuarterBorderSize)
-	$Label_Border_Size = GUICtrlCreateLabel(GUICtrlRead($Slider_Border_Size), 205, 405)
+	Local $iToday = Number($Color_bk_Today)
+	Local $iSelected = Number($Color_bk_Selected)
+	Local $iHighlight = Number($Color_HighlightDate)
+	Local $iInvalid = Number($g_clrInvalidDayBG)
+	Local $iQuarter = Number($g_clrQuarterBorder)
+	Local $iBorderSize = Number($g_iQuarterBorderSize)
+	Local $iFontSize = Number($g_iListViewFontHeight)
+	Local $iCellSize = Number($Picker_Grid_Size_X_Read)
+	If $iBorderSize < 0 Then $iBorderSize = 0
+	If $iBorderSize > 5 Then $iBorderSize = 5
+	If $iFontSize < 10 Then $iFontSize = 10
+	If $iFontSize > 25 Then $iFontSize = 25
+	If $iCellSize < 25 Then $iCellSize = 25
+	If $iCellSize > 45 Then $iCellSize = 45
 
-	GUICtrlCreateLabel("Font size:", 10, 465)
-	$Slider_Font_Size = GUICtrlCreateSlider(65, 460, 140, 20, BitOR($GUI_SS_DEFAULT_SLIDER, $TBS_FIXEDLENGTH))
-	GUICtrlSetLimit($Slider_Font_Size, 25, 10)
-	GUICtrlSetData($Slider_Font_Size, $g_iListViewFontHeight)
-	$Label_Font_Size = GUICtrlCreateLabel(GUICtrlRead($Slider_Font_Size), 205, 463)
+	; Signature of everything that changes the calendar appearance (used to decide the return value).
+	Local $sOldSig = _ArrayToString($aCatBG, "|") & "#" & _ArrayToString($aCatFont, "|") & "#" & $iToday & "|" & $iSelected & "|" & $iHighlight & "|" & $iInvalid & "|" & $iQuarter & "|" & $iBorderSize & "|" & $iFontSize & "|" & $iCellSize
 
-	GUICtrlCreateLabel("Cell size:", 10, 495)
-	$Slider_Cell_Size = GUICtrlCreateSlider(65, 490, 140, 20, BitOR($GUI_SS_DEFAULT_SLIDER, $TBS_FIXEDLENGTH))
-	GUICtrlSetLimit($Slider_Cell_Size, 45, 25)
-	GUICtrlSetData($Slider_Cell_Size, $Picker_Grid_Size_X_Read)
-	$Label_Cell_Size = GUICtrlCreateLabel(GUICtrlRead($Slider_Cell_Size), 205, 493)
+	Local $hForm = GUICreate("Preferences", 780, 660, -1, -1, $DS_MODALFRAME, BitOR($WS_EX_TOPMOST, $WS_EX_MDICHILD), $Form_WorkDays)
+	GUISetBkColor(0xFFFFFF, $hForm)
+	GUISetFont(9, 400, 0, "Segoe UI", $hForm)
 
-	$Checkbox_ResetScreen = GUICtrlCreateCheckbox("Reset Screen Position", 10, 520)
+	; ---------------------------------------------------------------- Sidebar
+	GUICtrlCreateLabel("", 0, 0, 160, 660)
+	GUICtrlSetBkColor(-1, 0xF2F5F9)
+	GUICtrlSetState(-1, $GUI_DISABLE)
+	Local $lblTitle = GUICtrlCreateLabel("Preferences", 18, 18, 130, 26)
+	GUICtrlSetFont($lblTitle, 13, 700, 0, "Segoe UI")
+	GUICtrlSetColor($lblTitle, 0x0B4F8A)
+	GUICtrlSetBkColor($lblTitle, 0xF2F5F9)
 
+	Local $aNavText[5] = ["  Colors", "  Display", "  Backup", "  Outlook Agent", "  Agent safety"]
+	Local $aNav[5]
+	For $i = 0 To 4
+		$aNav[$i] = GUICtrlCreateLabel($aNavText[$i], 0, 70 + $i * 40, 160, 36, BitOR($SS_CENTERIMAGE, $SS_NOTIFY))
+		GUICtrlSetFont($aNav[$i], 10, 400, 0, "Segoe UI")
+		GUICtrlSetBkColor($aNav[$i], 0xF2F5F9)
+	Next
 
+	Local $aPgFirst[5], $aPgLast[5]
+	Local $lbl, $btn
 
+	; ---------------------------------------------------------------- Page 0: Colors
+	$aPgFirst[0] = GUICtrlCreateDummy()
+	GUICtrlCreateLabel("Day colors", 180, 16, 300, 24)
+	GUICtrlSetFont(-1, 12, 700, 0, "Segoe UI")
+	GUICtrlSetColor(-1, 0x0B4F8A)
+	$lbl = GUICtrlCreateLabel("Pick the background of each day type. Use White font when the background is dark.", 180, 40, 520, 18)
+	GUICtrlSetColor($lbl, 0x577590)
 
-;~ 	Global $g_iQuarterBorderSize = RegRead($DB, "Quarter_Border_Size")
-;~ If @error Then $g_iQuarterBorderSize = 2
+	For $i = 0 To 7
+		$iY = 68 + $i * 32
+		GUICtrlCreateLabel($aCatName[$i], 180, $iY + 4, 80, 20)
+		$aPick[$i] = _GUIColorPicker_Create('', 265, $iY, 60, 24, $aCatBG[$i], $iPickFlags, $aPalette, 4, 5, 0, '', 'More...')
+		$aPrev[$i] = GUICtrlCreateLabel("  Sample 15", 335, $iY, 120, 24, BitOR($SS_CENTERIMAGE, $WS_BORDER))
+		$aChk[$i] = GUICtrlCreateCheckbox("White font", 470, $iY + 2, 100, 20)
+		If $aCatFont[$i] = 1 Then GUICtrlSetState($aChk[$i], $GUI_CHECKED)
+	Next
 
+	GUICtrlCreateLabel("Highlights and lines", 180, 332, 300, 24)
+	GUICtrlSetFont(-1, 12, 700, 0, "Segoe UI")
+	GUICtrlSetColor(-1, 0x0B4F8A)
 
+	GUICtrlCreateLabel("Today", 180, 366, 80, 20)
+	Local $pickToday = _GUIColorPicker_Create('', 265, 362, 60, 24, $iToday, $iPickFlags, $aPalette, 4, 5, 0, '', 'More...')
+	GUICtrlCreateLabel("Selected", 400, 366, 80, 20)
+	Local $pickSelected = _GUIColorPicker_Create('', 490, 362, 60, 24, $iSelected, $iPickFlags, $aPalette, 4, 5, 0, '', 'More...')
+	GUICtrlCreateLabel("Highlight", 180, 398, 80, 20)
+	Local $pickHighlight = _GUIColorPicker_Create('', 265, 394, 60, 24, $iHighlight, $iPickFlags, $aPalette, 4, 5, 0, '', 'More...')
+	GUICtrlCreateLabel("Invalid date", 400, 398, 80, 20)
+	Local $pickInvalid = _GUIColorPicker_Create('', 490, 394, 60, 24, $iInvalid, $iPickFlags, $aPalette, 4, 5, 0, '', 'More...')
+	GUICtrlCreateLabel("Quarter line", 180, 430, 80, 20)
+	Local $pickQuarter = _GUIColorPicker_Create('', 265, 426, 60, 24, $iQuarter, $iPickFlags, $aPalette, 4, 5, 0, '', 'More...')
+	$aPgLast[0] = GUICtrlCreateDummy()
 
-	;   $CP_FLAG_CHOOSERBUTTON
-	;   $CP_FLAG_TIP
-	;   $CP_FLAG_MAGNIFICATION
-	;   $CP_FLAG_ARROWSTYLE
-	;   $CP_FLAG_HANDCURSOR (don't used)
-	;   $CP_FLAG_MOUSEWHEEL
+	; ---------------------------------------------------------------- Page 1: Display
+	$aPgFirst[1] = GUICtrlCreateDummy()
+	GUICtrlCreateLabel("Calendar display", 180, 16, 300, 24)
+	GUICtrlSetFont(-1, 12, 700, 0, "Segoe UI")
+	GUICtrlSetColor(-1, 0x0B4F8A)
 
-	$Picker_OnSite = _GUIColorPicker_Create('', 70, 10, 60, 23, $Color_bk_OnSite, BitOR($CP_FLAG_CHOOSERBUTTON, $CP_FLAG_ARROWSTYLE, $CP_FLAG_MOUSEWHEEL), $aPalette, 4, 5, 0, '', 'More...')
-	$Picker_Remote = _GUIColorPicker_Create('', 70, 40, 60, 23, $Color_bk_Remote, BitOR($CP_FLAG_CHOOSERBUTTON, $CP_FLAG_ARROWSTYLE, $CP_FLAG_MOUSEWHEEL), $aPalette, 4, 5, 0, '', 'More...')
-	$Picker_Holiday = _GUIColorPicker_Create('', 70, 70, 60, 23, $Color_bk_holiday, BitOR($CP_FLAG_CHOOSERBUTTON, $CP_FLAG_ARROWSTYLE, $CP_FLAG_MOUSEWHEEL), $aPalette, 4, 5, 0, '', 'More...')
-	$Picker_PTO = _GUIColorPicker_Create('', 70, 100, 60, 23, $Color_bk_PTO, BitOR($CP_FLAG_CHOOSERBUTTON, $CP_FLAG_ARROWSTYLE, $CP_FLAG_MOUSEWHEEL), $aPalette, 4, 5, 0, '', 'More...')
-	$Picker_Travel = _GUIColorPicker_Create('', 70, 130, 60, 23, $Color_bk_Travel, BitOR($CP_FLAG_CHOOSERBUTTON, $CP_FLAG_ARROWSTYLE, $CP_FLAG_MOUSEWHEEL), $aPalette, 4, 5, 0, '', 'More...')
-	$Picker_Sick = _GUIColorPicker_Create('', 70, 160, 60, 23, $Color_bk_Sick, BitOR($CP_FLAG_CHOOSERBUTTON, $CP_FLAG_ARROWSTYLE, $CP_FLAG_MOUSEWHEEL), $aPalette, 4, 5, 0, '', 'More...')
-	$Picker_Blank = _GUIColorPicker_Create('', 70, 190, 60, 23, $Color_bk_Blank, BitOR($CP_FLAG_CHOOSERBUTTON, $CP_FLAG_ARROWSTYLE, $CP_FLAG_MOUSEWHEEL), $aPalette, 4, 5, 0, '', 'More...')
-	$Picker_Weekend = _GUIColorPicker_Create('', 70, 220, 60, 23, $Color_bk_Weekend, BitOR($CP_FLAG_CHOOSERBUTTON, $CP_FLAG_ARROWSTYLE, $CP_FLAG_MOUSEWHEEL), $aPalette, 4, 5, 0, '', 'More...')
-	$Picker_Today = _GUIColorPicker_Create('', 70, 250, 60, 23, $Color_bk_Today, BitOR($CP_FLAG_CHOOSERBUTTON, $CP_FLAG_ARROWSTYLE, $CP_FLAG_MOUSEWHEEL), $aPalette, 4, 5, 0, '', 'More...')
-	$Picker_Selected = _GUIColorPicker_Create('', 70, 280, 60, 23, $Color_bk_Selected, BitOR($CP_FLAG_CHOOSERBUTTON, $CP_FLAG_ARROWSTYLE, $CP_FLAG_MOUSEWHEEL), $aPalette, 4, 5, 0, '', 'More...')
-	$Picker_HighlightDate = _GUIColorPicker_Create('', 70, 310, 60, 23, $Color_HighlightDate, BitOR($CP_FLAG_CHOOSERBUTTON, $CP_FLAG_ARROWSTYLE, $CP_FLAG_MOUSEWHEEL), $aPalette, 4, 5, 0, '', 'More...')
-	$Picker_InvalidDay = _GUIColorPicker_Create('', 70, 340, 60, 23, $g_clrInvalidDayBG, BitOR($CP_FLAG_CHOOSERBUTTON, $CP_FLAG_ARROWSTYLE, $CP_FLAG_MOUSEWHEEL), $aPalette, 4, 5, 0, '', 'More...')
-	$Picker_Graphic = _GUIColorPicker_Create('', 70, 370, 60, 23, $Color_bk_Graphic, BitOR($CP_FLAG_CHOOSERBUTTON, $CP_FLAG_ARROWSTYLE, $CP_FLAG_MOUSEWHEEL), $aPalette, 4, 5, 0, '', 'More...')
-	$Picker_Quarter = _GUIColorPicker_Create('', 70, 400, 60, 23, $g_clrQuarterBorder, BitOR($CP_FLAG_CHOOSERBUTTON, $CP_FLAG_ARROWSTYLE, $CP_FLAG_MOUSEWHEEL), $aPalette, 4, 5, 0, '', 'More...')
+	GUICtrlCreateLabel("Cell width", 180, 68, 100, 20)
+	Local $sldCell = GUICtrlCreateSlider(290, 62, 260, 30, BitOR($GUI_SS_DEFAULT_SLIDER, $TBS_FIXEDLENGTH))
+	GUICtrlSetLimit($sldCell, 45, 25)
+	GUICtrlSetData($sldCell, $iCellSize)
+	Local $lblCell = GUICtrlCreateLabel($iCellSize, 565, 68, 50, 20)
+	$lbl = GUICtrlCreateLabel("Width of each day cell in the calendar grid (25 to 45).", 290, 94, 400, 18)
+	GUICtrlSetColor($lbl, 0x577590)
 
-	$Picker_Font_OnSite = GUICtrlCreateCheckbox("White Font", 135, 10)
-	$Picker_Font_Remote = GUICtrlCreateCheckbox("White Font", 135, 40)
-	$Picker_Font_Holiday = GUICtrlCreateCheckbox("White Font", 135, 70)
-	$Picker_Font_PTO = GUICtrlCreateCheckbox("White Font", 135, 100)
-	$Picker_Font_Travel = GUICtrlCreateCheckbox("White Font", 135, 130)
-	$Picker_Font_Sick = GUICtrlCreateCheckbox("White Font", 135, 160)
-	$Picker_Font_Blank = GUICtrlCreateCheckbox("White Font", 135, 190)
-	$Picker_Font_Weekend = GUICtrlCreateCheckbox("White Font", 135, 220)
-	$Picker_Font_Graphic = GUICtrlCreateCheckbox("No Line", 135, 371)
+	GUICtrlCreateLabel("Font size", 180, 138, 100, 20)
+	Local $sldFont = GUICtrlCreateSlider(290, 132, 260, 30, BitOR($GUI_SS_DEFAULT_SLIDER, $TBS_FIXEDLENGTH))
+	GUICtrlSetLimit($sldFont, 25, 10)
+	GUICtrlSetData($sldFont, $iFontSize)
+	Local $lblFont = GUICtrlCreateLabel($iFontSize, 565, 138, 50, 20)
+	$lbl = GUICtrlCreateLabel("Size of the day numbers in the calendar grid (10 to 25).", 290, 164, 400, 18)
+	GUICtrlSetColor($lbl, 0x577590)
 
-	GUICtrlSetState($Picker_Font_OnSite, $Picker_Font_OnSite_Read)
-	GUICtrlSetState($Picker_Font_Remote, $Picker_Font_Remote_Read)
-	GUICtrlSetState($Picker_Font_Holiday, $Picker_Font_Holiday_Read)
-	GUICtrlSetState($Picker_Font_PTO, $Picker_Font_PTO_Read)
-	GUICtrlSetState($Picker_Font_Travel, $Picker_Font_Travel_Read)
-	GUICtrlSetState($Picker_Font_Sick, $Picker_Font_Sick_Read)
-	GUICtrlSetState($Picker_Font_Blank, $Picker_Font_Blank_Read)
-	GUICtrlSetState($Picker_Font_Weekend, $Picker_Font_Weekend_Read)
-	GUICtrlSetState($Picker_Font_Graphic, $Picker_Font_Graphic_Read)
+	GUICtrlCreateLabel("Quarter line", 180, 208, 100, 20)
+	Local $sldBorder = GUICtrlCreateSlider(290, 202, 260, 30, BitOR($GUI_SS_DEFAULT_SLIDER, $TBS_FIXEDLENGTH))
+	GUICtrlSetLimit($sldBorder, 5, 0)
+	GUICtrlSetData($sldBorder, $iBorderSize)
+	Local $lblBorder = GUICtrlCreateLabel($iBorderSize, 565, 208, 50, 20)
+	$lbl = GUICtrlCreateLabel("Thickness of the line that separates quarters (0 hides it).", 290, 234, 400, 18)
+	GUICtrlSetColor($lbl, 0x577590)
 
-	If GUICtrlRead($Picker_Font_Graphic) = 1 Then
-		GUICtrlSetState($Picker_Graphic, $GUI_DISABLE)
-	Else
-		GUICtrlSetState($Picker_Graphic, $GUI_ENABLE)
-	EndIf
+	GUICtrlCreateLabel("Window", 180, 290, 300, 24)
+	GUICtrlSetFont(-1, 12, 700, 0, "Segoe UI")
+	GUICtrlSetColor(-1, 0x0B4F8A)
+	Local $chkResetPos = GUICtrlCreateCheckbox("Reset the window position to the default (applied on Save)", 180, 324, 450, 22)
+	$aPgLast[1] = GUICtrlCreateDummy()
 
-	$Original_Color_1 = $Color_bk_OnSite & $Color_bk_Remote & $Color_bk_holiday & $Color_bk_PTO & _
-			$Color_bk_Travel & $Color_bk_Sick & $Color_bk_Blank & $Color_bk_Weekend & $Color_bk_Today & _
-			$Color_bk_Selected & $Color_HighlightDate & $g_clrInvalidDayBG & $Color_bk_Graphic & $g_clrQuarterBorder & $Picker_Font_OnSite_Read & $Picker_Font_Remote_Read & $Picker_Font_Holiday_Read & _
-			$Picker_Font_PTO_Read & $Picker_Font_Travel_Read & $Picker_Font_Sick_Read & $Picker_Font_Blank_Read & $Picker_Font_Weekend_Read & $g_iQuarterBorderSize & $g_iListViewFontHeight & $Picker_Grid_Size_X_Read
+	; ---------------------------------------------------------------- Page 2: Backup
+	$aPgFirst[2] = GUICtrlCreateDummy()
+	GUICtrlCreateLabel("Automatic backup", 180, 16, 300, 24)
+	GUICtrlSetFont(-1, 12, 700, 0, "Segoe UI")
+	GUICtrlSetColor(-1, 0x0B4F8A)
 
+	Local $chkAuto = GUICtrlCreateCheckbox("Back up silently when WorkDays starts (only when a backup is due)", 180, 52, 500, 22)
+	If _Pref_Read("Backup_AutoEnabled", "1") = "1" Then GUICtrlSetState($chkAuto, $GUI_CHECKED)
 
-	$Colors_Close = GUICtrlCreateButton("Close", 85, 570, 70, 30)
+	GUICtrlCreateLabel("Run every", 200, 90, 70, 20)
+	Local $inpDays = GUICtrlCreateInput(_Pref_Read("Backup_AutoIntervalDays", "7"), 275, 86, 50, 22, BitOR($ES_NUMBER, $ES_CENTER))
+	Local $updDays = GUICtrlCreateUpdown($inpDays)
+	GUICtrlSetLimit($updDays, 365, 0)
+	$lbl = GUICtrlCreateLabel("day(s)   (0 = every time WorkDays starts)", 345, 90, 330, 20)
+	GUICtrlSetColor($lbl, 0x577590)
 
-	GUISetState(@SW_SHOW, $Form_Colors)
+	GUICtrlCreateLabel("Keep last", 200, 122, 70, 20)
+	Local $inpKeep = GUICtrlCreateInput(_Pref_Read("Backup_AutoKeep", "10"), 275, 118, 50, 22, BitOR($ES_NUMBER, $ES_CENTER))
+	Local $updKeep = GUICtrlCreateUpdown($inpKeep)
+	GUICtrlSetLimit($updKeep, 999, 0)
+	$lbl = GUICtrlCreateLabel("backup(s)   (0 = keep all, older ones are deleted)", 345, 122, 330, 20)
+	GUICtrlSetColor($lbl, 0x577590)
+
+	GUICtrlCreateLabel("Backup folder", 200, 160, 200, 20)
+	Local $inpFolder = GUICtrlCreateInput(_AutoBackup_Folder(), 200, 182, 360, 24)
+	Local $btnBrowse = GUICtrlCreateButton("Browse...", 570, 181, 90, 26)
+	Local $btnOpenFolder = GUICtrlCreateButton("Open folder", 200, 214, 100, 26)
+
+	Local $btnBackupNow = GUICtrlCreateButton("Backup now", 180, 274, 130, 30)
+	Local $lblBackupStatus = GUICtrlCreateLabel(_AutoBackup_StatusText(), 180, 316, 500, 80)
+	GUICtrlSetColor($lblBackupStatus, 0x1D3557)
+	$lbl = GUICtrlCreateLabel("Backups are .bkp files that can be loaded with the Restore command. The Outlook Agent settings are not included. A backup without calendar records is discarded, so it never replaces a good one.", 180, 410, 500, 50)
+	GUICtrlSetColor($lbl, 0x577590)
+	$aPgLast[2] = GUICtrlCreateDummy()
+
+	; ---------------------------------------------------------------- Page 3: Outlook Agent
+	$aPgFirst[3] = GUICtrlCreateDummy()
+	GUICtrlCreateLabel("Outlook Agent (experimental)", 180, 16, 450, 24)
+	GUICtrlSetFont(-1, 12, 700, 0, "Segoe UI")
+	GUICtrlSetColor(-1, 0x0B4F8A)
+
+	Local $lblOAStatus = GUICtrlCreateLabel(_OutlookAgent_StatusText(), 180, 48, 570, 38)
+	GUICtrlSetColor($lblOAStatus, 0x1D3557)
+
+	Local $btnInstall = GUICtrlCreateButton("Install / Update", 180, 92, 120, 28)
+	Local $btnStart = GUICtrlCreateButton("Start", 310, 92, 70, 28)
+	Local $btnStop = GUICtrlCreateButton("Stop", 390, 92, 70, 28)
+	Local $btnOpenLog = GUICtrlCreateButton("Open log", 470, 92, 90, 28)
+	Local $btnUninstall = GUICtrlCreateButton("Uninstall", 640, 92, 110, 28)
+
+	Local $lblOACurrent = GUICtrlCreateLabel("Main window label now: " & _OutlookAgent_LastSyncLabelText(), 180, 130, 570, 18)
+	GUICtrlSetColor($lblOACurrent, 0x1D3557)
+	$lbl = GUICtrlCreateLabel("Green = the last sync succeeded today.  Red = it failed, or the last success was before today.  Gray = a sync is running, or none has run yet.", 180, 150, 570, 34)
+	GUICtrlSetColor($lbl, 0x577590)
+
+	GUICtrlCreateGroup("Sync behavior", 180, 190, 570, 176)
+	GUICtrlCreateLabel("Sync every", 196, 216, 70, 20)
+	Local $inpInterval = GUICtrlCreateInput(_OA_Read("Sync", "IntervalMinutes", "15"), 268, 212, 46, 22, $ES_NUMBER)
+	GUICtrlCreateLabel("minutes", 320, 216, 50, 20)
+	GUICtrlCreateLabel("Range", 392, 216, 42, 20)
+	Local $inpPast = GUICtrlCreateInput(_OA_Read("Sync", "PastDays", "60"), 436, 212, 50, 22, $ES_NUMBER)
+	GUICtrlCreateLabel("past /", 492, 216, 40, 20)
+	Local $inpFuture = GUICtrlCreateInput(_OA_Read("Sync", "FutureDays", "370"), 536, 212, 56, 22, $ES_NUMBER)
+	GUICtrlCreateLabel("future (days)", 598, 216, 90, 20)
+	Local $chkConflictOutlook = GUICtrlCreateCheckbox("Outlook wins when both sides changed before sync", 196, 242, 420, 20)
+	Local $chkDeleteOutlookClears = GUICtrlCreateCheckbox("Deleting the Outlook item clears WorkDays", 196, 266, 380, 20)
+	Local $chkSyncBlank = GUICtrlCreateCheckbox("Sync Blank days", 196, 290, 150, 20)
+	Local $chkSyncWeekend = GUICtrlCreateCheckbox("Sync Weekend days", 356, 290, 170, 20)
+	Local $chkSyncTaggedBlankWeekend = GUICtrlCreateCheckbox("Blank/Weekend only with marker", 196, 314, 240, 20)
+	Local $chkStartup = GUICtrlCreateCheckbox("Start Outlook Agent with Windows", 446, 314, 240, 20)
+	Local $chkOnDemandOnly = GUICtrlCreateCheckbox("On-demand only; close agent after Sync", 196, 338, 330, 20)
+	GUICtrlSetTip($chkOnDemandOnly, "When enabled, the Outlook Agent will not start with Windows or stay resident. The main Sync button launches one temporary sync worker, then the agent exits.")
+	GUICtrlCreateGroup("", -99, -99, 1, 1)
+
+	GUICtrlCreateGroup("Outlook display", 180, 374, 570, 112)
+	GUICtrlCreateLabel("Subject prefix", 196, 400, 85, 20)
+	Local $inpSubjectPrefix = GUICtrlCreateInput(_OA_Read("Outlook", "SubjectPrefix", "WorkDays -"), 286, 396, 150, 22)
+	GUICtrlCreateLabel("Category", 456, 400, 58, 20)
+	Local $inpCategoryPrefix = GUICtrlCreateInput(_OA_Read("Outlook", "CategoryPrefix", "WorkDays -"), 518, 396, 150, 22)
+	Local $chkReminderSet = GUICtrlCreateCheckbox("Always use Outlook reminder", 196, 426, 230, 20)
+	Local $chkManagedOnly = GUICtrlCreateCheckbox("Only read items created by the agent", 436, 426, 300, 20)
+	Local $chkIncludeQuarterStatsBody = GUICtrlCreateCheckbox("Add current quarter stats to today's Outlook body", 196, 454, 400, 20)
+	GUICtrlSetTip($chkIncludeQuarterStatsBody, "Adds Total Days, Estm. On-Site, Work Days, Real On-Site, Ratio, Ratio to Date and Remaining to today's WorkDays Outlook item body. If there is no marker, the body will show only the statistics.")
+	GUICtrlCreateGroup("", -99, -99, 1, 1)
+	$aPgLast[3] = GUICtrlCreateDummy()
+
+	; ---------------------------------------------------------------- Page 4: Outlook Agent markers and safety
+	$aPgFirst[4] = GUICtrlCreateDummy()
+	GUICtrlCreateLabel("Outlook Agent - markers and safety", 180, 16, 450, 24)
+	GUICtrlSetFont(-1, 12, 700, 0, "Segoe UI")
+	GUICtrlSetColor(-1, 0x0B4F8A)
+
+	GUICtrlCreateGroup("Marker alerts", 180, 48, 570, 142)
+	Local $chkShowMarkerSubject = GUICtrlCreateCheckbox("Add marker indicator to subject", 196, 74, 230, 20)
+	GUICtrlCreateLabel("Suffix", 440, 78, 40, 18)
+	Local $inpMarkerSuffix = GUICtrlCreateInput(_OA_Read("Markers", "MarkerSubjectSuffix", " [Marker]"), 484, 74, 140, 22)
+	Local $chkSeparateMarkerCategory = GUICtrlCreateCheckbox("Add separate Outlook category", 196, 104, 230, 20)
+	GUICtrlCreateLabel("Category", 440, 108, 55, 18)
+	Local $inpMarkerCategory = GUICtrlCreateInput(_OA_Read("Markers", "MarkerCategoryName", "WorkDays - Marker"), 498, 104, 160, 22)
+	Local $chkReminderMarker = GUICtrlCreateCheckbox("Show Outlook reminder when marker exists", 196, 134, 300, 20)
+	GUICtrlCreateLabel("Minutes before all-day event", 196, 162, 170, 18)
+	Local $inpReminderMinutes = GUICtrlCreateInput(_OA_Read("Markers", "ReminderMinutesBeforeStart", "540"), 372, 158, 58, 22, $ES_NUMBER)
+	GUICtrlCreateGroup("", -99, -99, 1, 1)
+
+	GUICtrlCreateGroup("Sync safety", 180, 196, 570, 178)
+	Local $chkBackupBeforeOutlookChanges = GUICtrlCreateCheckbox("Create backup before Outlook changes WorkDays", 196, 222, 330, 20)
+	Local $chkBlockMassChanges = GUICtrlCreateCheckbox("Block mass changes", 540, 222, 170, 20)
+	GUICtrlCreateLabel("Max changes", 196, 256, 80, 18)
+	Local $inpMaxChanges = GUICtrlCreateInput(_OA_Read("Safety", "MaxWorkDaysChangesPerSync", "20"), 280, 252, 46, 22, $ES_NUMBER)
+	GUICtrlCreateLabel("Max %", 346, 256, 45, 18)
+	Local $inpMaxPercent = GUICtrlCreateInput(_OA_Read("Safety", "MaxChangePercentPerSync", "15"), 394, 252, 46, 22, $ES_NUMBER)
+	GUICtrlCreateLabel("Max clears", 460, 256, 70, 18)
+	Local $inpMaxClears = GUICtrlCreateInput(_OA_Read("Safety", "MaxClearsPerSync", "0"), 534, 252, 46, 22, $ES_NUMBER)
+	Local $chkBlockIncompleteRead = GUICtrlCreateCheckbox("Block sync if Outlook read looks incomplete", 196, 282, 350, 20)
+	Local $btnOpenBackupFolder = GUICtrlCreateButton("Open backup folder", 196, 312, 140, 26)
+	Local $btnOpenPlan = GUICtrlCreateButton("Open last sync plan", 346, 312, 150, 26)
+	$lbl = GUICtrlCreateLabel("Recommended: backup ON, mass-change block ON, max clears 0, Outlook deletion does not clear WorkDays.", 196, 344, 540, 28)
+	GUICtrlSetColor($lbl, 0x577590)
+	GUICtrlCreateGroup("", -99, -99, 1, 1)
+
+	GUICtrlCreateGroup("Cleanup", 180, 380, 570, 118)
+	Local $chkCleanupEnabled = GUICtrlCreateCheckbox("Allow Outlook cleanup from WorkDays", 196, 404, 260, 20)
+	Local $chkCleanupPrefixOnly = GUICtrlCreateCheckbox("Cleanup old prefix-only items", 470, 404, 200, 20)
+	Local $chkPauseAfterCleanup = GUICtrlCreateCheckbox("Keep agent stopped after cleanup", 196, 430, 250, 20)
+	GUICtrlCreateLabel("Cleanup range", 460, 434, 85, 18)
+	Local $inpCleanupPast = GUICtrlCreateInput(_OA_Read("Safety", "CleanupPastYears", "10"), 548, 430, 36, 22, $ES_NUMBER)
+	GUICtrlCreateLabel("past /", 590, 434, 38, 18)
+	Local $inpCleanupFuture = GUICtrlCreateInput(_OA_Read("Safety", "CleanupFutureYears", "10"), 632, 430, 36, 22, $ES_NUMBER)
+	Local $btnClean = GUICtrlCreateButton("Clean Outlook WorkDays items...", 196, 460, 220, 28)
+	GUICtrlCreateGroup("", -99, -99, 1, 1)
+
+	GUICtrlCreateGroup("Diagnostics", 180, 504, 570, 52)
+	Local $chkVerboseMode = GUICtrlCreateCheckbox("Verbose diagnostic log", 196, 526, 180, 20)
+	$lbl = GUICtrlCreateLabel("Logs item inspection, decisions, safety plan, backup and guards.", 390, 528, 355, 18)
+	GUICtrlSetColor($lbl, 0x577590)
+	GUICtrlCreateGroup("", -99, -99, 1, 1)
+
+	_OA_SetCheck($chkConflictOutlook, _OA_Read("Sync", "OutlookWinsOnConflict", "1"))
+	_OA_SetCheck($chkDeleteOutlookClears, _OA_Read("Sync", "DeleteInOutlookClearsWorkDays", "0"))
+	_OA_SetCheck($chkSyncBlank, _OA_Read("Sync", "SyncBlank", "0"))
+	_OA_SetCheck($chkSyncWeekend, _OA_Read("Sync", "SyncWeekend", "0"))
+	_OA_SetCheck($chkSyncTaggedBlankWeekend, _OA_Read("Sync", "SyncTaggedBlankOrWeekend", "1"))
+	_OA_SetCheck($chkStartup, _OA_Read("Sync", "RunAtWindowsStartup", "0"))
+	_OA_SetCheck($chkOnDemandOnly, _OA_Read("Sync", "OnDemandOnly", "0"))
+	_OA_SetCheck($chkReminderSet, _OA_Read("Outlook", "ReminderSet", "0"))
+	_OA_SetCheck($chkManagedOnly, _OA_Read("Outlook", "ManagedOnly", "0"))
+	_OA_SetCheck($chkIncludeQuarterStatsBody, _OA_Read("Outlook", "IncludeCurrentQuarterStatsInTodayBody", "0"))
+	_OA_SetCheck($chkShowMarkerSubject, _OA_Read("Markers", "ShowMarkerTagInSubject", "1"))
+	_OA_SetCheck($chkSeparateMarkerCategory, _OA_Read("Markers", "UseSeparateMarkerCategory", "1"))
+	_OA_SetCheck($chkReminderMarker, _OA_Read("Markers", "ReminderWhenMarkerExists", "1"))
+	_OA_SetCheck($chkCleanupEnabled, _OA_Read("Safety", "EnableOutlookCleanup", "1"))
+	_OA_SetCheck($chkCleanupPrefixOnly, _OA_Read("Safety", "CleanupPrefixOnlyItems", "0"))
+	_OA_SetCheck($chkPauseAfterCleanup, _OA_Read("Safety", "PauseAfterOutlookCleanup", "1"))
+	_OA_SetCheck($chkBackupBeforeOutlookChanges, _OA_Read("Safety", "CreateBackupBeforeOutlookChanges", "1"))
+	_OA_SetCheck($chkBlockMassChanges, _OA_Read("Safety", "BlockMassChanges", "1"))
+	_OA_SetCheck($chkBlockIncompleteRead, _OA_Read("Safety", "BlockIncompleteOutlookRead", "1"))
+	_OA_SetCheck($chkVerboseMode, _OA_Read("Logging", "VerboseMode", "0"))
+	$aPgLast[4] = GUICtrlCreateDummy()
+
+	; ---------------------------------------------------------------- Footer
+	Local $btnDefaults = GUICtrlCreateButton("Restore defaults", 180, 584, 120, 30)
+	Local $btnSave = GUICtrlCreateButton("Save", 560, 584, 90, 30)
+	GUICtrlSetState($btnSave, $GUI_DEFBUTTON)
+	Local $btnCancel = GUICtrlCreateButton("Cancel", 660, 584, 90, 30)
+
+	; Backup controls follow the "enabled" checkbox.
+	Local $iBackupState = $GUI_ENABLE
+	If GUICtrlRead($chkAuto) <> $GUI_CHECKED Then $iBackupState = $GUI_DISABLE
+	GUICtrlSetState($inpDays, $iBackupState)
+	GUICtrlSetState($updDays, $iBackupState)
+	GUICtrlSetState($inpKeep, $iBackupState)
+	GUICtrlSetState($updKeep, $iBackupState)
+
+	Local $iCurPage = Int($iStartPage)
+	If $iCurPage < 0 Or $iCurPage > 4 Then $iCurPage = 0
+	_Pref_ShowPage($iCurPage, $aPgFirst, $aPgLast, $aNav)
+	GUISetState(@SW_SHOW, $hForm)
+
+	Local $hPreviewTimer = TimerInit()
+	Local $aMsg, $Msg, $iNavHit, $bSave = False
+	Local $sFolder, $iDays, $iKeep, $sPath, $sBkp, $sPlan
 
 	While 1
-		$Msg = GUIGetMsg()
+		$aMsg = GUIGetMsg(1)
+		$Msg = $aMsg[0]
+
+		; Sidebar navigation
+		$iNavHit = -1
+		For $i = 0 To 4
+			If $Msg = $aNav[$i] Then $iNavHit = $i
+		Next
+		If $iNavHit >= 0 Then
+			$iCurPage = $iNavHit
+			_Pref_ShowPage($iNavHit, $aPgFirst, $aPgLast, $aNav)
+			$Msg = 0
+		EndIf
+
+		If $Msg = $GUI_EVENT_CLOSE And $aMsg[1] <> $hForm Then $Msg = 0
+
 		Switch $Msg
+			Case $sldCell
+				GUICtrlSetData($lblCell, GUICtrlRead($sldCell))
 
-			Case $Slider_Border_Size
-				GUICtrlSetData($Label_Border_Size, GUICtrlRead($Slider_Border_Size))
+			Case $sldFont
+				GUICtrlSetData($lblFont, GUICtrlRead($sldFont))
 
-			Case $Slider_Font_Size
-				GUICtrlSetData($Label_Font_Size, GUICtrlRead($Slider_Font_Size))
+			Case $sldBorder
+				GUICtrlSetData($lblBorder, GUICtrlRead($sldBorder))
 
-			Case $Slider_Cell_Size
-				GUICtrlSetData($Label_Cell_Size, GUICtrlRead($Slider_Cell_Size))
+			Case $chkAuto
+				$iBackupState = $GUI_ENABLE
+				If GUICtrlRead($chkAuto) <> $GUI_CHECKED Then $iBackupState = $GUI_DISABLE
+				GUICtrlSetState($inpDays, $iBackupState)
+				GUICtrlSetState($updDays, $iBackupState)
+				GUICtrlSetState($inpKeep, $iBackupState)
+				GUICtrlSetState($updKeep, $iBackupState)
 
+			Case $btnBrowse
+				$sPath = FileSelectFolder("Select the folder for the automatic backups", "", 1, GUICtrlRead($inpFolder), $hForm)
+				If Not @error And $sPath <> "" Then GUICtrlSetData($inpFolder, $sPath)
 
-			Case $Picker_Font_Graphic
-				If GUICtrlRead($Picker_Font_Graphic) = 1 Then
-					GUICtrlSetState($Picker_Graphic, $GUI_DISABLE)
+			Case $btnOpenFolder
+				$sFolder = StringStripWS(GUICtrlRead($inpFolder), 3)
+				If $sFolder <> "" Then
+					DirCreate($sFolder)
+					If FileExists($sFolder) Then ShellExecute($sFolder)
+				EndIf
+
+			Case $btnBackupNow
+				$sFolder = StringStripWS(GUICtrlRead($inpFolder), 3)
+				$iKeep = Number(GUICtrlRead($inpKeep))
+				If $sFolder = "" Then $sFolder = _AutoBackup_Folder()
+				$sBkp = _AutoBackup_Run(True, $sFolder, $iKeep)
+				GUICtrlSetData($lblBackupStatus, _AutoBackup_StatusText($sFolder))
+
+			Case $btnInstall
+				_OutlookAgent_Install()
+				GUICtrlSetData($lblOAStatus, _OutlookAgent_StatusText())
+
+			Case $btnStart
+				_OutlookAgent_Start()
+				GUICtrlSetData($lblOAStatus, _OutlookAgent_StatusText())
+
+			Case $btnStop
+				_OutlookAgent_Stop()
+				GUICtrlSetData($lblOAStatus, _OutlookAgent_StatusText())
+
+			Case $btnOpenLog
+				_OutlookAgent_OpenLog()
+
+			Case $btnUninstall
+				_OutlookAgent_Uninstall()
+				GUICtrlSetData($lblOAStatus, _OutlookAgent_StatusText())
+
+			Case $btnOpenBackupFolder
+				DirCreate($g_sOutlookAgentDir & "\Backup")
+				ShellExecute($g_sOutlookAgentDir & "\Backup")
+
+			Case $btnOpenPlan
+				$sPlan = RegRead($g_sOutlookAgentDB, "LastSyncPlanFile")
+				If @error Or $sPlan = "" Or Not FileExists($sPlan) Then
+					MsgBox(BitOR($MB_ICONINFORMATION, $MB_TOPMOST), "WorkDays Outlook Agent", "The last sync plan file has not been created yet.", 0, $hForm)
 				Else
-					GUICtrlSetState($Picker_Graphic, $GUI_ENABLE)
+					ShellExecute($sPlan)
 				EndIf
 
-;~ 			Case $P_Graphic
-;~ 				$Picker_Color_Graphic = _GUIColorPicker_GetColor($Picker_Graphic)
-;~ 				GUICtrlSetBkColor($Label_Graphic,$Picker_Color_Graphic)
-;~ 				MsgBox(262144, "1", $Color_bk_Graphic & @CRLF & $Picker_Color_Graphic)
-
-			Case $Colors_Close
-				$Picker_Color_OnSite = _GUIColorPicker_GetColor($Picker_OnSite)
-				$Picker_Color_Remote = _GUIColorPicker_GetColor($Picker_Remote)
-				$Picker_Color_Holiday = _GUIColorPicker_GetColor($Picker_Holiday)
-				$Picker_Color_PTO = _GUIColorPicker_GetColor($Picker_PTO)
-				$Picker_Color_Travel = _GUIColorPicker_GetColor($Picker_Travel)
-				$Picker_Color_Sick = _GUIColorPicker_GetColor($Picker_Sick)
-				$Picker_Color_Blank = _GUIColorPicker_GetColor($Picker_Blank)
-				$Picker_Color_Weekend = _GUIColorPicker_GetColor($Picker_Weekend)
-				$Picker_Color_Today = _GUIColorPicker_GetColor($Picker_Today)
-				$Picker_Color_Selected = _GUIColorPicker_GetColor($Picker_Selected)
-				$Picker_Color_HighlightDate = _GUIColorPicker_GetColor($Picker_HighlightDate)
-				$Picker_Color_InvalidDay = _GUIColorPicker_GetColor($Picker_InvalidDay)
-				$Picker_Color_Graphic = _GUIColorPicker_GetColor($Picker_Graphic)
-
-				$Picker_Color_Quarter = _GUIColorPicker_GetColor($Picker_Quarter)
-				$g_clrQuarterBorder = _GUIColorPicker_GetColor($Picker_Quarter)
-
-				_GUIColorPicker_Release($Form_Colors)
-
-
-				RegWrite($DB, "Color_OnSite", "REG_SZ", $Picker_Color_OnSite)
-				RegWrite($DB, "Color_Remote", "REG_SZ", $Picker_Color_Remote)
-				RegWrite($DB, "Color_holiday", "REG_SZ", $Picker_Color_Holiday)
-				RegWrite($DB, "Color_PTO", "REG_SZ", $Picker_Color_PTO)
-				RegWrite($DB, "Color_Travel", "REG_SZ", $Picker_Color_Travel)
-				RegWrite($DB, "Color_Sick", "REG_SZ", $Picker_Color_Sick)
-				RegWrite($DB, "Color_Blank", "REG_SZ", $Picker_Color_Blank)
-				RegWrite($DB, "Color_Weekend", "REG_SZ", $Picker_Color_Weekend)
-				RegWrite($DB, "Color_Today", "REG_SZ", $Picker_Color_Today)
-				RegWrite($DB, "Color_Selected", "REG_SZ", $Picker_Color_Selected)
-				RegWrite($DB, "Color_HighlightDate", "REG_SZ", $Picker_Color_HighlightDate)
-				RegWrite($DB, "Color_InvalidDay", "REG_SZ", $Picker_Color_InvalidDay)
-				RegWrite($DB, "Color_Graphic", "REG_SZ", $Picker_Color_Graphic)
-				RegWrite($DB, "Color_Quarter", "REG_SZ", $Picker_Color_Quarter)
-
-				$g_iQuarterBorderSize = GUICtrlRead($Slider_Border_Size)
-				RegWrite($DB, "Quarter_Border_Size", "REG_SZ", $g_iQuarterBorderSize)
-
-				$g_iListViewFontHeight = GUICtrlRead($Slider_Font_Size)
-				RegWrite($DB, "Font_Size", "REG_SZ", $g_iListViewFontHeight)
-
-				$Picker_Grid_Size_X_Read = GUICtrlRead($Slider_Cell_Size)
-				If Number($Picker_Grid_Size_X_Read) < 20 Then $Picker_Grid_Size_X_Read = 20
-				If Number($Picker_Grid_Size_X_Read) > 60 Then $Picker_Grid_Size_X_Read = 60
-				RegWrite($DB, "Grid_Size_X", "REG_SZ", $Picker_Grid_Size_X_Read)
-
-
-
-
-
-				$Picker_Font_OnSite_Read = GUICtrlRead($Picker_Font_OnSite)
-				$Picker_Font_Remote_Read = GUICtrlRead($Picker_Font_Remote)
-				$Picker_Font_Holiday_Read = GUICtrlRead($Picker_Font_Holiday)
-				$Picker_Font_PTO_Read = GUICtrlRead($Picker_Font_PTO)
-				$Picker_Font_Travel_Read = GUICtrlRead($Picker_Font_Travel)
-				$Picker_Font_Sick_Read = GUICtrlRead($Picker_Font_Sick)
-				$Picker_Font_Blank_Read = GUICtrlRead($Picker_Font_Blank)
-				$Picker_Font_Weekend_Read = GUICtrlRead($Picker_Font_Weekend)
-				$Picker_Font_Graphic_Read = GUICtrlRead($Picker_Font_Graphic)
-
-				RegWrite($DB, "Font_OnSite", "REG_SZ", $Picker_Font_OnSite_Read)
-				RegWrite($DB, "Font_Remote", "REG_SZ", $Picker_Font_Remote_Read)
-				RegWrite($DB, "Font_holiday", "REG_SZ", $Picker_Font_Holiday_Read)
-				RegWrite($DB, "Font_PTO", "REG_SZ", $Picker_Font_PTO_Read)
-				RegWrite($DB, "Font_Travel", "REG_SZ", $Picker_Font_Travel_Read)
-				RegWrite($DB, "Font_Sick", "REG_SZ", $Picker_Font_Sick_Read)
-				RegWrite($DB, "Font_Blank", "REG_SZ", $Picker_Font_Blank_Read)
-				RegWrite($DB, "Font_Weekend", "REG_SZ", $Picker_Font_Weekend_Read)
-				RegWrite($DB, "Font_Graphic", "REG_SZ", $Picker_Font_Graphic_Read)
-
-				$Font_OnSite = $Black
-				If $Picker_Font_OnSite_Read = 1 Then
-					$Font_OnSite = $White
+			Case $btnClean
+				_OutlookAgent_SaveSettings($inpInterval, $inpPast, $inpFuture, $chkConflictOutlook, $chkDeleteOutlookClears, $chkSyncBlank, $chkSyncWeekend, $chkSyncTaggedBlankWeekend, $chkStartup, $chkOnDemandOnly, $inpSubjectPrefix, $inpCategoryPrefix, $chkReminderSet, $chkManagedOnly, $chkIncludeQuarterStatsBody, $chkShowMarkerSubject, $inpMarkerSuffix, $chkSeparateMarkerCategory, $inpMarkerCategory, $chkReminderMarker, $inpReminderMinutes, $chkCleanupEnabled, $inpCleanupPast, $inpCleanupFuture, $chkCleanupPrefixOnly, $chkPauseAfterCleanup, $chkVerboseMode, $chkBackupBeforeOutlookChanges, $chkBlockMassChanges, $inpMaxChanges, $inpMaxPercent, $inpMaxClears, $chkBlockIncompleteRead)
+				If _OutlookAgent_ConfirmCleanup($hForm) Then
+					GUICtrlSetData($lblOAStatus, "Cleaning Outlook WorkDays items... Please wait.")
+					GUISetState(@SW_DISABLE, $hForm)
+					_OutlookAgent_CleanOutlookFromWorkDays(True)
+					GUISetState(@SW_ENABLE, $hForm)
+					WinActivate($hForm)
+					GUICtrlSetData($lblOAStatus, _OutlookAgent_StatusText())
+					GUICtrlSetData($lblOACurrent, "Main window label now: " & _OutlookAgent_LastSyncLabelText())
 				EndIf
 
-				$Font_Remote = $Black
-				If $Picker_Font_Remote_Read = 1 Then
-					$Font_Remote = $White
+			Case $btnDefaults
+				If MsgBox(BitOR($MB_YESNO, $MB_ICONQUESTION, $MB_TOPMOST), "Preferences", "Restore the default colors and display options? (Backup and Outlook settings are not changed.)" & @CRLF & "Nothing is saved until you click Save.", 0, $hForm) = $IDYES Then
+					For $i = 0 To 7
+						_GUIColorPicker_SetColor($aPick[$i], $aCatDefBG[$i])
+						GUICtrlSetState($aChk[$i], $GUI_UNCHECKED)
+						$aLastBG[$i] = -1
+					Next
+					_GUIColorPicker_SetColor($pickToday, 0xFF0000)
+					_GUIColorPicker_SetColor($pickSelected, 0x00F0F0)
+					_GUIColorPicker_SetColor($pickHighlight, 0xFF0000)
+					_GUIColorPicker_SetColor($pickInvalid, 0xF0F0F0)
+					_GUIColorPicker_SetColor($pickQuarter, 0xE0E0E0)
+					GUICtrlSetData($sldCell, 35)
+					GUICtrlSetData($lblCell, 35)
+					GUICtrlSetData($sldFont, 14)
+					GUICtrlSetData($lblFont, 14)
+					GUICtrlSetData($sldBorder, 2)
+					GUICtrlSetData($lblBorder, 2)
 				EndIf
 
-				$Font_Holiday = $Black
-				If $Picker_Font_Holiday_Read = 1 Then
-					$Font_Holiday = $White
+			Case $btnSave
+				; Validate the backup page before anything is written.
+				$sFolder = StringStripWS(GUICtrlRead($inpFolder), 3)
+				If $sFolder = "" Then $sFolder = _AutoBackup_Folder()
+				While StringRight($sFolder, 1) = "\" And StringLen($sFolder) > 3
+					$sFolder = StringTrimRight($sFolder, 1)
+				WEnd
+				If GUICtrlRead($chkAuto) = $GUI_CHECKED Then
+					DirCreate($sFolder)
+					If Not FileExists($sFolder) Then
+						$iCurPage = 2
+						_Pref_ShowPage(2, $aPgFirst, $aPgLast, $aNav)
+						MsgBox(BitOR($MB_ICONWARNING, $MB_TOPMOST), "Preferences", "The backup folder cannot be created:" & @CRLF & $sFolder, 0, $hForm)
+						ContinueLoop
+					EndIf
 				EndIf
+				$bSave = True
+				ExitLoop
 
-				$Font_PTO = $Black
-				If $Picker_Font_PTO_Read = 1 Then
-					$Font_PTO = $White
-				EndIf
-
-				$Font_Travel = $Black
-				If $Picker_Font_Travel_Read = 1 Then
-					$Font_Travel = $White
-				EndIf
-
-				$Font_Sick = $Black
-				If $Picker_Font_Sick_Read = 1 Then
-					$Font_Sick = $White
-				EndIf
-
-				$Font_Blank = $Black
-				If $Picker_Font_Blank_Read = 1 Then
-					$Font_Blank = $White
-				EndIf
-
-				$Font_Weekend = $Black
-				If $Picker_Font_Weekend_Read = 1 Then
-					$Font_Weekend = $White
-				EndIf
-
-				$Color_HighlightDate = $Picker_Color_HighlightDate
-				$g_clrInvalidDayBG = $Picker_Color_InvalidDay
-				$Color_bk_Graphic = $Picker_Color_Graphic
-				$Color_Graphic_Transparent = $Picker_Font_Graphic_Read
-;~ 				MsgBox(262144, "2", $Color_bk_Graphic & @CRLF & $Picker_Color_Graphic)
-
-				GUICtrlSetColor($Button_OnSite, $Font_OnSite)
-				GUICtrlSetColor($Button_Remote, $Font_Remote)
-				GUICtrlSetColor($Button_holiday, $Font_Holiday)
-				GUICtrlSetColor($Button_PTO, $Font_PTO)
-				GUICtrlSetColor($Button_Travel, $Font_Travel)
-				GUICtrlSetColor($Button_Sick, $Font_Sick)
-				GUICtrlSetColor($Button_Blank, $Font_Blank)
-				GUICtrlSetColor($Button_Weekend, $Font_Weekend)
-
-
-				$Original_Color_2 = $Picker_Color_OnSite & $Picker_Color_Remote & $Picker_Color_Holiday & $Picker_Color_PTO & _
-						$Picker_Color_Travel & $Picker_Color_Sick & $Picker_Color_Blank & $Picker_Color_Weekend & $Picker_Color_Today & _
-						$Picker_Color_Selected & $Picker_Color_HighlightDate & $Picker_Color_InvalidDay & $Picker_Color_Graphic & $Picker_Color_Quarter & $Picker_Font_OnSite_Read & $Picker_Font_Remote_Read & $Picker_Font_Holiday_Read & _
-						$Picker_Font_PTO_Read & $Picker_Font_Travel_Read & $Picker_Font_Sick_Read & $Picker_Font_Blank_Read & $Picker_Font_Weekend_Read & $g_iQuarterBorderSize & $g_iListViewFontHeight & $Picker_Grid_Size_X_Read
-
-				$Checkbox_ResetScreenStatus = GUICtrlRead($Checkbox_ResetScreen)
-
-				GUIDelete($Form_Colors)
-
-				WinActivate("Work Days") ;,"",@SW_SHOW )
-				_ApplyMainGridCellSize($Picker_Grid_Size_X_Read)
-
-				_Chart()
-
-				If $Checkbox_ResetScreenStatus = $GUI_CHECKED Then
-					RegWrite($DB, "WinPosX", "REG_SZ", "")
-					RegWrite($DB, "WinPosY", "REG_SZ", "")
-					$ResetPosition = 1
-					If Not IsDeclared("iMsgBoxAnswer") Then Local $iMsgBoxAnswer
-					$iMsgBoxAnswer = MsgBox(262208, "Workdays", "Window position restored to the default value.", 30)
-					Select
-						Case $iMsgBoxAnswer = -1 ;Timeout
-
-						Case Else        ;OK
-
-					EndSelect
-				EndIf
-
-				If $Original_Color_1 = $Original_Color_2 Then
-					Return 0
-				Else
-					Return 1
-				EndIf
-
+			Case $btnCancel, $GUI_EVENT_CLOSE
+				ExitLoop
 		EndSwitch
+
+		; Live preview of the day colors (the pickers do not report changes by themselves).
+		If TimerDiff($hPreviewTimer) > 120 Then
+			$hPreviewTimer = TimerInit()
+			If $iCurPage = 0 Then
+				For $i = 0 To 7
+					$iBGnow = _GUIColorPicker_GetColor($aPick[$i])
+					$iFGnow = $Black
+					If GUICtrlRead($aChk[$i]) = $GUI_CHECKED Then $iFGnow = $White
+					If $iBGnow <> $aLastBG[$i] Or $iFGnow <> $aLastFG[$i] Then
+						$aLastBG[$i] = $iBGnow
+						$aLastFG[$i] = $iFGnow
+						GUICtrlSetBkColor($aPrev[$i], $iBGnow)
+						GUICtrlSetColor($aPrev[$i], $iFGnow)
+					EndIf
+				Next
+			EndIf
+		EndIf
 	WEnd
 
+	; ------------------------------------------------------------------ Cancel / close
+	If Not $bSave Then
+		_GUIColorPicker_Release($hForm)
+		GUIDelete($hForm)
+		GUISwitch($Form_WorkDays)
+		WinActivate("Work Days")
+		Return 0
+	EndIf
 
+	; ------------------------------------------------------------------ Save
+	Local $aNewBG[8], $aNewFont[8]
+	For $i = 0 To 7
+		$aNewBG[$i] = _GUIColorPicker_GetColor($aPick[$i])
+		$aNewFont[$i] = 0
+		If GUICtrlRead($aChk[$i]) = $GUI_CHECKED Then $aNewFont[$i] = 1
+	Next
+	Local $iNewToday = _GUIColorPicker_GetColor($pickToday)
+	Local $iNewSelected = _GUIColorPicker_GetColor($pickSelected)
+	Local $iNewHighlight = _GUIColorPicker_GetColor($pickHighlight)
+	Local $iNewInvalid = _GUIColorPicker_GetColor($pickInvalid)
+	Local $iNewQuarter = _GUIColorPicker_GetColor($pickQuarter)
+	Local $iNewBorder = Number(GUICtrlRead($sldBorder))
+	Local $iNewFont = Number(GUICtrlRead($sldFont))
+	Local $iNewCell = Number(GUICtrlRead($sldCell))
+	If $iNewCell < 25 Then $iNewCell = 25
+	If $iNewCell > 45 Then $iNewCell = 45
+
+	Local $bAutoOn = (GUICtrlRead($chkAuto) = $GUI_CHECKED)
+	$iDays = Number(GUICtrlRead($inpDays))
+	$iKeep = Number(GUICtrlRead($inpKeep))
+	If $iDays < 0 Then $iDays = 0
+	If $iDays > 365 Then $iDays = 365
+	If $iKeep < 0 Then $iKeep = 0
+	If $iKeep > 999 Then $iKeep = 999
+	Local $bResetPos = (GUICtrlRead($chkResetPos) = $GUI_CHECKED)
+
+	_OutlookAgent_SaveSettings($inpInterval, $inpPast, $inpFuture, $chkConflictOutlook, $chkDeleteOutlookClears, $chkSyncBlank, $chkSyncWeekend, $chkSyncTaggedBlankWeekend, $chkStartup, $chkOnDemandOnly, $inpSubjectPrefix, $inpCategoryPrefix, $chkReminderSet, $chkManagedOnly, $chkIncludeQuarterStatsBody, $chkShowMarkerSubject, $inpMarkerSuffix, $chkSeparateMarkerCategory, $inpMarkerCategory, $chkReminderMarker, $inpReminderMinutes, $chkCleanupEnabled, $inpCleanupPast, $inpCleanupFuture, $chkCleanupPrefixOnly, $chkPauseAfterCleanup, $chkVerboseMode, $chkBackupBeforeOutlookChanges, $chkBlockMassChanges, $inpMaxChanges, $inpMaxPercent, $inpMaxClears, $chkBlockIncompleteRead)
+
+	_GUIColorPicker_Release($hForm)
+	GUIDelete($hForm)
+	GUISwitch($Form_WorkDays)
+
+	Local $sNewSig = _ArrayToString($aNewBG, "|") & "#" & _ArrayToString($aNewFont, "|") & "#" & $iNewToday & "|" & $iNewSelected & "|" & $iNewHighlight & "|" & $iNewInvalid & "|" & $iNewQuarter & "|" & $iNewBorder & "|" & $iNewFont & "|" & $iNewCell
+
+	For $i = 0 To 7
+		RegWrite($DB, "Color_" & $aCatKey[$i], "REG_SZ", $aNewBG[$i])
+		RegWrite($DB, "Font_" & $aCatKey[$i], "REG_SZ", $aNewFont[$i])
+		_Pref_ApplyCategoryFont($i, $aNewFont[$i])
+	Next
+	RegWrite($DB, "Color_Today", "REG_SZ", $iNewToday)
+	RegWrite($DB, "Color_Selected", "REG_SZ", $iNewSelected)
+	RegWrite($DB, "Color_HighlightDate", "REG_SZ", $iNewHighlight)
+	RegWrite($DB, "Color_InvalidDay", "REG_SZ", $iNewInvalid)
+	RegWrite($DB, "Color_Quarter", "REG_SZ", $iNewQuarter)
+	RegWrite($DB, "Quarter_Border_Size", "REG_SZ", $iNewBorder)
+	RegWrite($DB, "Font_Size", "REG_SZ", $iNewFont)
+	RegWrite($DB, "Grid_Size_X", "REG_SZ", $iNewCell)
+
+	; Settings of the chart that no longer exists.
+	RegDelete($DB, "Color_Graphic")
+	RegDelete($DB, "Font_Graphic")
+
+	; Automatic backup
+	Local $sDefFolder = @ScriptDir & "\Backup\Auto"
+	If $sFolder = $sDefFolder Then
+		RegWrite($DB, "Backup_AutoFolder", "REG_SZ", "")
+	Else
+		RegWrite($DB, "Backup_AutoFolder", "REG_SZ", $sFolder)
+	EndIf
+	If $bAutoOn Then
+		RegWrite($DB, "Backup_AutoEnabled", "REG_SZ", "1")
+	Else
+		RegWrite($DB, "Backup_AutoEnabled", "REG_SZ", "0")
+	EndIf
+	RegWrite($DB, "Backup_AutoIntervalDays", "REG_SZ", $iDays)
+	RegWrite($DB, "Backup_AutoKeep", "REG_SZ", $iKeep)
+
+	; Globals used by the rest of the program
+	$Color_bk_Today = $iNewToday
+	$Color_bk_Selected = $iNewSelected
+	$Color_HighlightDate = $iNewHighlight
+	$g_clrInvalidDayBG = $iNewInvalid
+	$g_clrQuarterBorder = $iNewQuarter
+	$g_iQuarterBorderSize = $iNewBorder
+	$g_iListViewFontHeight = $iNewFont
+	$Picker_Grid_Size_X_Read = $iNewCell
+
+	GUICtrlSetColor($Button_OnSite, $Font_OnSite)
+	GUICtrlSetColor($Button_Remote, $Font_Remote)
+	GUICtrlSetColor($Button_holiday, $Font_Holiday)
+	GUICtrlSetColor($Button_PTO, $Font_PTO)
+	GUICtrlSetColor($Button_Travel, $Font_Travel)
+	GUICtrlSetColor($Button_Sick, $Font_Sick)
+	GUICtrlSetColor($Button_Blank, $Font_Blank)
+	GUICtrlSetColor($Button_Weekend, $Font_Weekend)
+
+	WinActivate("Work Days")
+	_ApplyMainGridCellSize($iNewCell)
+	_Chart()
+
+	If $bResetPos Then
+		RegWrite($DB, "WinPosX", "REG_SZ", "")
+		RegWrite($DB, "WinPosY", "REG_SZ", "")
+		$ResetPosition = 1
+		MsgBox(262208, "Workdays", "Window position restored to the default value.", 30)
+	EndIf
+
+	If $sOldSig = $sNewSig Then Return 0
+	Return 1
 EndFunc   ;==>_BKColorPallet
+
+; Shows one page of the Preferences window and highlights its sidebar entry.
+Func _Pref_ShowPage($iPage, ByRef $aFirst, ByRef $aLast, ByRef $aNav)
+	Local $p, $c, $iState
+	For $p = 0 To 4
+		$iState = $GUI_HIDE
+		If $p = $iPage Then $iState = $GUI_SHOW
+		For $c = $aFirst[$p] + 1 To $aLast[$p] - 1
+			GUICtrlSetState($c, $iState)
+		Next
+		If $p = $iPage Then
+			GUICtrlSetBkColor($aNav[$p], 0xFFFFFF)
+			GUICtrlSetColor($aNav[$p], 0x0B4F8A)
+			GUICtrlSetFont($aNav[$p], 10, 700, 0, "Segoe UI")
+		Else
+			GUICtrlSetBkColor($aNav[$p], 0xF2F5F9)
+			GUICtrlSetColor($aNav[$p], 0x1D3557)
+			GUICtrlSetFont($aNav[$p], 10, 400, 0, "Segoe UI")
+		EndIf
+	Next
+EndFunc   ;==>_Pref_ShowPage
+
+; Stores the "white font" flag of one category in the globals used by the grid and the report.
+Func _Pref_ApplyCategoryFont($iIndex, $iFlag)
+	Local $iFont = $Black
+	If $iFlag = 1 Then $iFont = $White
+	Switch $iIndex
+		Case 0
+			$Picker_Font_OnSite_Read = $iFlag
+			$Font_OnSite = $iFont
+		Case 1
+			$Picker_Font_Remote_Read = $iFlag
+			$Font_Remote = $iFont
+		Case 2
+			$Picker_Font_Holiday_Read = $iFlag
+			$Font_Holiday = $iFont
+		Case 3
+			$Picker_Font_PTO_Read = $iFlag
+			$Font_PTO = $iFont
+		Case 4
+			$Picker_Font_Travel_Read = $iFlag
+			$Font_Travel = $iFont
+		Case 5
+			$Picker_Font_Sick_Read = $iFlag
+			$Font_Sick = $iFont
+		Case 6
+			$Picker_Font_Blank_Read = $iFlag
+			$Font_Blank = $iFont
+		Case 7
+			$Picker_Font_Weekend_Read = $iFlag
+			$Font_Weekend = $iFont
+	EndSwitch
+EndFunc   ;==>_Pref_ApplyCategoryFont
+
+Func _Pref_Read($sName, $sDefault)
+	Local $sValue = RegRead($DB, $sName)
+	If @error Or $sValue = "" Then Return $sDefault
+	Return $sValue
+EndFunc   ;==>_Pref_Read
+
+; ======================================================================================================================
+; AUTOMATIC BACKUP
+; Registry values (under $DB): Backup_AutoEnabled (1/0), Backup_AutoIntervalDays, Backup_AutoKeep, Backup_AutoFolder,
+; Backup_AutoLastRun, Backup_AutoLastFile, Backup_AutoLastRecords, Backup_AutoLastError.
+; ======================================================================================================================
+Func _AutoBackup_Folder()
+	Local $sFolder = StringStripWS(_Pref_Read("Backup_AutoFolder", ""), 3)
+	If $sFolder = "" Then $sFolder = @ScriptDir & "\Backup\Auto"
+	While StringRight($sFolder, 1) = "\" And StringLen($sFolder) > 3
+		$sFolder = StringTrimRight($sFolder, 1)
+	WEnd
+	Return $sFolder
+EndFunc   ;==>_AutoBackup_Folder
+
+; Days elapsed since the last automatic backup, or -1 if there is none (or the date is not valid).
+Func _AutoBackup_DaysSinceLast()
+	Local $sLast = StringLeft(_Pref_Read("Backup_AutoLastRun", ""), 10)
+	If $sLast = "" Or Not _DateIsValid($sLast) Then Return -1
+	Return _DateDiff("D", $sLast, @YEAR & "/" & @MON & "/" & @MDAY)
+EndFunc   ;==>_AutoBackup_DaysSinceLast
+
+Func _AutoBackup_IsDue()
+	If _Pref_Read("Backup_AutoEnabled", "1") <> "1" Then Return False
+	Local $iDays = _AutoBackup_DaysSinceLast()
+	If $iDays < 0 Then Return True
+	Local $iInterval = Number(_Pref_Read("Backup_AutoIntervalDays", "7"))
+	If $iInterval <= 0 Then Return True
+	Return ($iDays >= $iInterval)
+EndFunc   ;==>_AutoBackup_IsDue
+
+; Creates a backup silently. Returns the file path, or "" with @error set (1 = not due, 2 = could not write, 3 = nothing to back up).
+Func _AutoBackup_Run($bForce = False, $sFolder = "", $iKeep = -1)
+	If Not $bForce And Not _AutoBackup_IsDue() Then Return SetError(1, 0, "")
+
+	If $sFolder = "" Then $sFolder = _AutoBackup_Folder()
+	If $iKeep < 0 Then $iKeep = Number(_Pref_Read("Backup_AutoKeep", "10"))
+
+	DirCreate($sFolder)
+	Local $sFile = _WD_Backup_Create($DB, "", $sFolder, "AutoBackup")
+	If @error Or $sFile = "" Or Not FileExists($sFile) Or FileGetSize($sFile) = 0 Then
+		If $sFile <> "" And FileExists($sFile) Then FileDelete($sFile)
+		RegWrite($DB, "Backup_AutoLastError", "REG_SZ", @YEAR & "/" & @MON & "/" & @MDAY & " " & @HOUR & ":" & @MIN & " - could not write the backup file in " & $sFolder)
+		Return SetError(2, 0, "")
+	EndIf
+
+	Local $iRecords = _WD_Backup_CountFileDateRecords($sFile)
+	If $iRecords <= 0 Then
+		FileDelete($sFile)
+		RegWrite($DB, "Backup_AutoLastError", "REG_SZ", @YEAR & "/" & @MON & "/" & @MDAY & " " & @HOUR & ":" & @MIN & " - nothing to back up (no calendar records)")
+		Return SetError(3, 0, "")
+	EndIf
+
+	RegWrite($DB, "Backup_AutoLastRun", "REG_SZ", @YEAR & "/" & @MON & "/" & @MDAY & " " & @HOUR & ":" & @MIN & ":" & @SEC)
+	RegWrite($DB, "Backup_AutoLastFile", "REG_SZ", $sFile)
+	RegWrite($DB, "Backup_AutoLastRecords", "REG_SZ", $iRecords)
+	RegDelete($DB, "Backup_AutoLastError")
+
+	_AutoBackup_Prune($sFolder, $iKeep)
+	Return $sFile
+EndFunc   ;==>_AutoBackup_Run
+
+; Keeps only the newest $iKeep automatic backups. Only files created by this feature (AutoBackup_*.bkp) are touched.
+Func _AutoBackup_Prune($sFolder, $iKeep)
+	If $iKeep <= 0 Then Return 0
+	Local $aFiles = _FileListToArray($sFolder, "AutoBackup_*.bkp", 1)
+	If @error Then Return 0
+	If $aFiles[0] <= $iKeep Then Return 0
+
+	_ArraySort($aFiles, 1, 1)
+	Local $i, $iKept = 0, $iDeleted = 0
+	For $i = 1 To $aFiles[0]
+		If Not StringRegExp($aFiles[$i], "^AutoBackup_\d{4}_\d{2}_\d{2}_\d{6}\.bkp$") Then ContinueLoop
+		$iKept += 1
+		If $iKept > $iKeep Then
+			If FileDelete($sFolder & "\" & $aFiles[$i]) Then $iDeleted += 1
+		EndIf
+	Next
+	Return $iDeleted
+EndFunc   ;==>_AutoBackup_Prune
+
+Func _AutoBackup_StatusText($sFolder = "")
+	If $sFolder = "" Then $sFolder = _AutoBackup_Folder()
+	Local $sLast = _Pref_Read("Backup_AutoLastRun", "")
+	Local $sText = "Last backup: "
+	If $sLast = "" Then
+		$sText &= "never"
+	Else
+		$sText &= StringLeft($sLast, 16) & "  (" & _Pref_Read("Backup_AutoLastRecords", "?") & " day records)"
+	EndIf
+
+	Local $sErr = _Pref_Read("Backup_AutoLastError", "")
+	If $sErr <> "" Then $sText &= @CRLF & "Last problem: " & $sErr
+
+	Local $aFiles = _FileListToArray($sFolder, "AutoBackup_*.bkp", 1)
+	Local $iFiles = 0
+	If Not @error Then $iFiles = $aFiles[0]
+	$sText &= @CRLF & "Automatic backups in the folder: " & $iFiles
+
+	If _Pref_Read("Backup_AutoEnabled", "1") <> "1" Then
+		$sText &= @CRLF & "Automatic backup is turned off."
+	ElseIf _AutoBackup_IsDue() Then
+		$sText &= @CRLF & "Next backup: the next time WorkDays starts."
+	Else
+		Local $iLeft = Number(_Pref_Read("Backup_AutoIntervalDays", "7")) - _AutoBackup_DaysSinceLast()
+		$sText &= @CRLF & "Next backup: in " & $iLeft & " day(s), when WorkDays starts."
+	EndIf
+	Return $sText
+EndFunc   ;==>_AutoBackup_StatusText
 
 
 Func _DateHighlightRegName($CYear, $Month, $Day)
@@ -2477,9 +2923,6 @@ EndFunc   ;==>_CalendarRead
 Func _Chart($Type = "", $bReset = False)
 
 
-
-	$Color_Graphic_Transparent = RegRead($DB, "Font_Graphic")
-	$Color_Graphic_BK = RegRead($DB, "Color_Graphic")
 
 	_ApplyCategoryColors()
 
@@ -6533,50 +6976,84 @@ Func _OutlookAgent_LastSyncSummaryText()
 	Return $sText
 EndFunc   ;==>_OutlookAgent_LastSyncSummaryText
 
-Func _OutlookAgent_LastSyncLabelText()
+; Builds the text and the state of the main-window Outlook sync label.
+; State: "BUSY" (sync running), "NONE" (never synced), "OK" (success TODAY), "OLD" (success on a previous day), "FAIL" (last sync failed).
+Func _OutlookAgent_LastSyncInfo(ByRef $sText, ByRef $sState)
+	$sText = "Outlook: Never synced"
+	$sState = "NONE"
+
 	Local $sWorker = _OutlookAgent_ReadWorkerStatus()
 	Switch $sWorker
 		Case "PENDING", "RUNNING", "SYNCING"
-			Return "Outlook: Sync..."
+			$sText = "Outlook: Sync..."
+			$sState = "BUSY"
+			Return
 		Case "CLEANING"
-			Return "Outlook: Cleaning..."
+			$sText = "Outlook: Cleaning..."
+			$sState = "BUSY"
+			Return
 	EndSwitch
 
 	Local $sResult = RegRead($g_sOutlookAgentDB, "LastSyncResult")
-	If @error Or $sResult = "" Then Return "Outlook: Never synced"
+	If @error Or $sResult = "" Then Return
 	Local $sAt = RegRead($g_sOutlookAgentDB, "LastSyncResultAt")
 	If @error Then $sAt = ""
 	Local $sChanges = RegRead($g_sOutlookAgentDB, "LastSyncResultChanges")
 	If @error Then $sChanges = ""
 
-	Local $sLabel = "Outlook: "
-	Switch StringUpper(StringStripWS($sResult, 3))
-		Case "SUCCESS"
-			$sLabel &= "Success"
-		Case Else
-			$sLabel &= "Fail"
-	EndSwitch
-;~ 	If $sAt <> "" Then $sLabel &= " " & StringMid($sAt, 12, 5)
-	If $sAt <> "" Then $sLabel &= " " & StringMid($sAt, 6, 5) & " " & StringMid($sAt, 12, 5)
-	If $sChanges <> "" And StringUpper(StringStripWS($sResult, 3)) = "SUCCESS" Then $sLabel &= " (" & $sChanges & ")"
-	Return $sLabel
+	Local $bSuccess = (StringUpper(StringStripWS($sResult, 3)) = "SUCCESS")
+	Local $bToday = (StringLeft($sAt, 10) = @YEAR & "-" & @MON & "-" & @MDAY)
+
+	If Not $bSuccess Then
+		$sState = "FAIL"
+		$sText = "Outlook: Fail"
+		If $sAt <> "" Then $sText &= " " & StringMid($sAt, 6, 5) & " " & StringMid($sAt, 12, 5)
+		Return
+	EndIf
+
+	If $bToday Then
+		$sState = "OK"
+		$sText = "Outlook: Success " & StringMid($sAt, 12, 5)
+		If $sChanges <> "" Then $sText &= " (" & $sChanges & ")"
+	Else
+		; Only a sync from the current day counts as up to date.
+		$sState = "OLD"
+		$sText = "Outlook: Last sync"
+		If $sAt <> "" Then $sText &= " " & StringMid($sAt, 6, 5) & " " & StringMid($sAt, 12, 5)
+	EndIf
+EndFunc   ;==>_OutlookAgent_LastSyncInfo
+
+Func _OutlookAgent_LastSyncLabelText()
+	Local $sText, $sState
+	_OutlookAgent_LastSyncInfo($sText, $sState)
+	Return $sText
 EndFunc   ;==>_OutlookAgent_LastSyncLabelText
 
 Func _OutlookAgent_UpdateLastSyncLabel()
 	If $Label_OutlookSyncStatus = 0 Then Return 0
-	Local $sText = _OutlookAgent_LastSyncLabelText()
-	If $sText = $g_sOutlookAgentLastSyncLabelText Then Return 0
-	$g_sOutlookAgentLastSyncLabelText = $sText
+	Local $sText, $sState
+	_OutlookAgent_LastSyncInfo($sText, $sState)
+
+	; The cache key includes today's date, so the color is refreshed after midnight even if the result did not change.
+	Local $sKey = $sText & "|" & $sState & "|" & @YEAR & @MON & @MDAY
+	If $sKey = $g_sOutlookAgentLastSyncLabelText Then Return 0
+	$g_sOutlookAgentLastSyncLabelText = $sKey
+
 	GUICtrlSetData($Label_OutlookSyncStatus, $sText)
-	If StringInStr($sText, "Success") Then
-		GUICtrlSetColor($Label_OutlookSyncStatus, 0x008000)
-	ElseIf StringInStr($sText, "Fail") Then
-		GUICtrlSetColor($Label_OutlookSyncStatus, 0xCC0000)
-	Else
-		GUICtrlSetColor($Label_OutlookSyncStatus, 0x577590)
-	EndIf
 	Local $sMsg = RegRead($g_sOutlookAgentDB, "LastSyncResultMessage")
 	If @error Or $sMsg = "" Then $sMsg = "Last Outlook Agent synchronization result."
+
+	Switch $sState
+		Case "OK"
+			GUICtrlSetColor($Label_OutlookSyncStatus, 0x008000)
+		Case "OLD"
+			GUICtrlSetColor($Label_OutlookSyncStatus, 0xCC0000)
+			$sMsg = "The last successful synchronization was NOT today. Click Sync to update." & @CRLF & $sMsg
+		Case "FAIL"
+			GUICtrlSetColor($Label_OutlookSyncStatus, 0xCC0000)
+		Case Else
+			GUICtrlSetColor($Label_OutlookSyncStatus, 0x577590)
+	EndSwitch
 	GUICtrlSetTip($Label_OutlookSyncStatus, $sMsg)
 	Return 1
 EndFunc   ;==>_OutlookAgent_UpdateLastSyncLabel
@@ -6825,188 +7302,7 @@ Func _OutlookAgent_RefreshWorkDaysFromAgentChange()
 	Return 1
 EndFunc   ;==>_OutlookAgent_RefreshWorkDaysFromAgentChange
 
-Func _OutlookAgent_SettingsWindow()
-	_OutlookAgent_EnsureDefaults()
 
-	; Compact wide layout to fit smaller screens without exceeding monitor height.
-	$g_hOutlookAgentSettingsWindow = GUICreate("WorkDays Outlook Agent", 960, 640, -1, -1, $DS_MODALFRAME, BitOR($WS_EX_TOPMOST, $WS_EX_MDICHILD), $Form_WorkDays)
-	Local $hAgent = $g_hOutlookAgentSettingsWindow
-	GUISetBkColor(0xF7FBFF, $hAgent)
-	GUISetFont(9, 400, 0, "Segoe UI", $hAgent)
-
-	GUICtrlCreateLabel("Outlook Agent", 18, 12, 240, 24)
-	GUICtrlSetFont(-1, 13, 700, 0, "Segoe UI")
-	GUICtrlSetColor(-1, 0x0B4F8A)
-
-	Local $lblStatus = GUICtrlCreateLabel(_OutlookAgent_StatusText(), 18, 42, 920, 38)
-	GUICtrlSetColor($lblStatus, 0x1D3557)
-
-	Local $btnInstall = GUICtrlCreateButton("Install / Update", 18, 88, 120, 28)
-	Local $btnStart = GUICtrlCreateButton("Start", 148, 88, 80, 28)
-	Local $btnStop = GUICtrlCreateButton("Stop", 238, 88, 80, 28)
-	Local $btnOpenLog = GUICtrlCreateButton("Open log", 328, 88, 90, 28)
-	Local $btnUninstall = GUICtrlCreateButton("Uninstall", 818, 88, 120, 28)
-
-	; Left column: sync behavior.
-	GUICtrlCreateGroup("Sync behavior", 18, 128, 460, 178)
-	GUICtrlCreateLabel("Sync every", 34, 154, 70, 20)
-	Local $inpInterval = GUICtrlCreateInput(_OA_Read("Sync", "IntervalMinutes", "15"), 104, 150, 46, 22, $ES_NUMBER)
-	GUICtrlCreateLabel("minutes", 156, 154, 60, 20)
-	GUICtrlCreateLabel("Range", 226, 154, 42, 20)
-	Local $inpPast = GUICtrlCreateInput(_OA_Read("Sync", "PastDays", "60"), 274, 150, 50, 22, $ES_NUMBER)
-	GUICtrlCreateLabel("past /", 330, 154, 42, 20)
-	Local $inpFuture = GUICtrlCreateInput(_OA_Read("Sync", "FutureDays", "370"), 370, 150, 58, 22, $ES_NUMBER)
-	GUICtrlCreateLabel("future", 432, 154, 45, 20)
-	Local $chkConflictOutlook = GUICtrlCreateCheckbox("Outlook wins when both sides changed before sync", 34, 182, 385, 20)
-	Local $chkDeleteOutlookClears = GUICtrlCreateCheckbox("Deleting the Outlook item clears WorkDays", 34, 208, 330, 20)
-	Local $chkSyncBlank = GUICtrlCreateCheckbox("Sync Blank days", 34, 234, 135, 20)
-	Local $chkSyncWeekend = GUICtrlCreateCheckbox("Sync Weekend days", 178, 234, 145, 20)
-	Local $chkSyncTaggedBlankWeekend = GUICtrlCreateCheckbox("Blank/Weekend only with marker", 34, 260, 220, 20)
-	Local $chkStartup = GUICtrlCreateCheckbox("Start Outlook Agent with Windows", 258, 260, 200, 20)
-	Local $chkOnDemandOnly = GUICtrlCreateCheckbox("On-demand only; close agent after Sync", 34, 282, 285, 20)
-	GUICtrlSetTip($chkOnDemandOnly, "When enabled, the Outlook Agent will not start with Windows or stay resident. The main Sync button launches one temporary sync worker, then the agent exits.")
-
-	; Right column: Outlook display.
-	GUICtrlCreateGroup("Outlook display", 488, 128, 450, 118)
-	GUICtrlCreateLabel("Subject prefix", 504, 154, 82, 20)
-	Local $inpSubjectPrefix = GUICtrlCreateInput(_OA_Read("Outlook", "SubjectPrefix", "WorkDays -"), 590, 150, 130, 22)
-	GUICtrlCreateLabel("Category", 732, 154, 58, 20)
-	Local $inpCategoryPrefix = GUICtrlCreateInput(_OA_Read("Outlook", "CategoryPrefix", "WorkDays -"), 794, 150, 130, 22)
-	Local $chkReminderSet = GUICtrlCreateCheckbox("Always use Outlook reminder", 504, 184, 210, 20)
-	Local $chkManagedOnly = GUICtrlCreateCheckbox("Only read items created by the agent", 720, 184, 210, 20)
-	Local $chkIncludeQuarterStatsBody = GUICtrlCreateCheckbox("Add current quarter stats to today's Outlook body", 504, 216, 340, 20)
-	GUICtrlSetTip($chkIncludeQuarterStatsBody, "Adds Total Days, Estm. On-Site, Work Days, Real On-Site, Ratio, Ratio to Date and Remaining to today's WorkDays Outlook item body. If there is no marker, the body will show only the statistics.")
-
-	; Left column: marker alerts.
-	GUICtrlCreateGroup("Marker alerts", 18, 308, 460, 142)
-	Local $chkShowMarkerSubject = GUICtrlCreateCheckbox("Add marker indicator to subject", 34, 334, 220, 20)
-	GUICtrlCreateLabel("Suffix", 270, 338, 45, 18)
-	Local $inpMarkerSuffix = GUICtrlCreateInput(_OA_Read("Markers", "MarkerSubjectSuffix", " [Marker]"), 320, 334, 130, 22)
-	Local $chkSeparateMarkerCategory = GUICtrlCreateCheckbox("Add separate Outlook category", 34, 364, 225, 20)
-	GUICtrlCreateLabel("Category", 270, 368, 60, 18)
-	Local $inpMarkerCategory = GUICtrlCreateInput(_OA_Read("Markers", "MarkerCategoryName", "WorkDays - Marker"), 332, 364, 120, 22)
-	Local $chkReminderMarker = GUICtrlCreateCheckbox("Show Outlook reminder when marker exists", 34, 396, 280, 20)
-	GUICtrlCreateLabel("Minutes before all-day event", 34, 424, 165, 18)
-	Local $inpReminderMinutes = GUICtrlCreateInput(_OA_Read("Markers", "ReminderMinutesBeforeStart", "540"), 205, 420, 58, 22, $ES_NUMBER)
-
-	; Left column: cleanup safety.
-	GUICtrlCreateGroup("Safety", 18, 462, 460, 88)
-	Local $chkCleanupEnabled = GUICtrlCreateCheckbox("Allow Outlook cleanup from WorkDays", 34, 488, 235, 20)
-	Local $chkCleanupPrefixOnly = GUICtrlCreateCheckbox("Cleanup old prefix-only items", 272, 488, 185, 20)
-	Local $chkPauseAfterCleanup = GUICtrlCreateCheckbox("Keep agent stopped after cleanup", 34, 518, 230, 20)
-	GUICtrlCreateLabel("Cleanup range", 266, 522, 85, 18)
-	Local $inpCleanupPast = GUICtrlCreateInput(_OA_Read("Safety", "CleanupPastYears", "10"), 352, 518, 36, 22, $ES_NUMBER)
-	GUICtrlCreateLabel("past /", 392, 522, 38, 18)
-	Local $inpCleanupFuture = GUICtrlCreateInput(_OA_Read("Safety", "CleanupFutureYears", "10"), 432, 518, 36, 22, $ES_NUMBER)
-
-	; Right column: database protection.
-	GUICtrlCreateGroup("Sync Safety", 488, 258, 450, 168)
-	Local $chkBackupBeforeOutlookChanges = GUICtrlCreateCheckbox("Create backup before Outlook changes WorkDays", 504, 284, 300, 20)
-	Local $chkBlockMassChanges = GUICtrlCreateCheckbox("Block mass changes", 812, 284, 125, 20)
-	GUICtrlCreateLabel("Max changes", 504, 314, 80, 18)
-	Local $inpMaxChanges = GUICtrlCreateInput(_OA_Read("Safety", "MaxWorkDaysChangesPerSync", "20"), 588, 310, 46, 22, $ES_NUMBER)
-	GUICtrlCreateLabel("Max %", 648, 314, 50, 18)
-	Local $inpMaxPercent = GUICtrlCreateInput(_OA_Read("Safety", "MaxChangePercentPerSync", "15"), 700, 310, 46, 22, $ES_NUMBER)
-	GUICtrlCreateLabel("Max clears", 760, 314, 70, 18)
-	Local $inpMaxClears = GUICtrlCreateInput(_OA_Read("Safety", "MaxClearsPerSync", "0"), 834, 310, 46, 22, $ES_NUMBER)
-	Local $chkBlockIncompleteRead = GUICtrlCreateCheckbox("Block sync if Outlook read looks incomplete", 504, 342, 285, 20)
-	Local $btnOpenBackupFolder = GUICtrlCreateButton("Open backup folder", 504, 370, 130, 24)
-	Local $btnOpenPlan = GUICtrlCreateButton("Open last sync plan", 646, 370, 140, 24)
-	GUICtrlCreateLabel("Recommended defaults: backup ON, mass-change block ON, max clears 0, Outlook deletion does not clear WorkDays.", 504, 400, 410, 18)
-	GUICtrlSetColor(-1, 0x577590)
-
-	; Right column: diagnostics.
-	GUICtrlCreateGroup("Diagnostics", 488, 462, 450, 88)
-	Local $chkVerboseMode = GUICtrlCreateCheckbox("Verbose diagnostic log", 504, 494, 180, 20)
-	GUICtrlCreateLabel("Logs item inspection, candidate decision, date parsing, registry write, state update, safety plan, backup and guard decision.", 690, 482, 230, 60)
-	GUICtrlSetColor(-1, 0x577590)
-
-	_OA_SetCheck($chkConflictOutlook, _OA_Read("Sync", "OutlookWinsOnConflict", "1"))
-	_OA_SetCheck($chkDeleteOutlookClears, _OA_Read("Sync", "DeleteInOutlookClearsWorkDays", "0"))
-	_OA_SetCheck($chkSyncBlank, _OA_Read("Sync", "SyncBlank", "0"))
-	_OA_SetCheck($chkSyncWeekend, _OA_Read("Sync", "SyncWeekend", "0"))
-	_OA_SetCheck($chkSyncTaggedBlankWeekend, _OA_Read("Sync", "SyncTaggedBlankOrWeekend", "1"))
-	_OA_SetCheck($chkStartup, _OA_Read("Sync", "RunAtWindowsStartup", "0"))
-	_OA_SetCheck($chkOnDemandOnly, _OA_Read("Sync", "OnDemandOnly", "0"))
-	_OA_SetCheck($chkReminderSet, _OA_Read("Outlook", "ReminderSet", "0"))
-	_OA_SetCheck($chkManagedOnly, _OA_Read("Outlook", "ManagedOnly", "0"))
-	_OA_SetCheck($chkIncludeQuarterStatsBody, _OA_Read("Outlook", "IncludeCurrentQuarterStatsInTodayBody", "0"))
-	_OA_SetCheck($chkShowMarkerSubject, _OA_Read("Markers", "ShowMarkerTagInSubject", "1"))
-	_OA_SetCheck($chkSeparateMarkerCategory, _OA_Read("Markers", "UseSeparateMarkerCategory", "1"))
-	_OA_SetCheck($chkReminderMarker, _OA_Read("Markers", "ReminderWhenMarkerExists", "1"))
-	_OA_SetCheck($chkCleanupEnabled, _OA_Read("Safety", "EnableOutlookCleanup", "1"))
-	_OA_SetCheck($chkCleanupPrefixOnly, _OA_Read("Safety", "CleanupPrefixOnlyItems", "0"))
-	_OA_SetCheck($chkPauseAfterCleanup, _OA_Read("Safety", "PauseAfterOutlookCleanup", "1"))
-	_OA_SetCheck($chkBackupBeforeOutlookChanges, _OA_Read("Safety", "CreateBackupBeforeOutlookChanges", "1"))
-	_OA_SetCheck($chkBlockMassChanges, _OA_Read("Safety", "BlockMassChanges", "1"))
-	_OA_SetCheck($chkBlockIncompleteRead, _OA_Read("Safety", "BlockIncompleteOutlookRead", "1"))
-	_OA_SetCheck($chkVerboseMode, _OA_Read("Logging", "VerboseMode", "0"))
-
-	Local $btnClean = GUICtrlCreateButton("Clean Outlook WorkDays items...", 18, 575, 210, 30)
-	Local $btnSave = GUICtrlCreateButton("Close", 838, 575, 100, 30)
-
-	GUISetState(@SW_SHOW, $hAgent)
-
-	While 1
-		Local $nAgentMsg = GUIGetMsg()
-		Switch $nAgentMsg
-			Case $GUI_EVENT_CLOSE
-				GUIDelete($hAgent)
-				$g_hOutlookAgentSettingsWindow = 0
-				WinActivate("Work Days")
-				Return 0
-
-			Case $btnInstall
-				_OutlookAgent_Install()
-				GUICtrlSetData($lblStatus, _OutlookAgent_StatusText())
-
-			Case $btnStart
-				_OutlookAgent_Start()
-				GUICtrlSetData($lblStatus, _OutlookAgent_StatusText())
-
-			Case $btnStop
-				_OutlookAgent_Stop()
-				GUICtrlSetData($lblStatus, _OutlookAgent_StatusText())
-
-			Case $btnOpenLog
-				_OutlookAgent_OpenLog()
-
-			Case $btnUninstall
-				_OutlookAgent_Uninstall()
-				GUICtrlSetData($lblStatus, _OutlookAgent_StatusText())
-
-			Case $btnOpenBackupFolder
-				DirCreate($g_sOutlookAgentDir & "\Backup")
-				ShellExecute($g_sOutlookAgentDir & "\Backup")
-
-			Case $btnOpenPlan
-				Local $sPlan = RegRead($g_sOutlookAgentDB, "LastSyncPlanFile")
-				If @error Or $sPlan = "" Or Not FileExists($sPlan) Then
-					MsgBox(BitOR($MB_ICONINFORMATION, $MB_TOPMOST), "WorkDays Outlook Agent", "The last sync plan file has not been created yet.", 0, $hAgent)
-				Else
-					ShellExecute($sPlan)
-				EndIf
-
-			Case $btnClean
-				_OutlookAgent_SaveSettings($inpInterval, $inpPast, $inpFuture, $chkConflictOutlook, $chkDeleteOutlookClears, $chkSyncBlank, $chkSyncWeekend, $chkSyncTaggedBlankWeekend, $chkStartup, $chkOnDemandOnly, $inpSubjectPrefix, $inpCategoryPrefix, $chkReminderSet, $chkManagedOnly, $chkIncludeQuarterStatsBody, $chkShowMarkerSubject, $inpMarkerSuffix, $chkSeparateMarkerCategory, $inpMarkerCategory, $chkReminderMarker, $inpReminderMinutes, $chkCleanupEnabled, $inpCleanupPast, $inpCleanupFuture, $chkCleanupPrefixOnly, $chkPauseAfterCleanup, $chkVerboseMode, $chkBackupBeforeOutlookChanges, $chkBlockMassChanges, $inpMaxChanges, $inpMaxPercent, $inpMaxClears, $chkBlockIncompleteRead)
-				If _OutlookAgent_ConfirmCleanup($hAgent) Then
-					GUICtrlSetData($lblStatus, "Cleaning Outlook WorkDays items... Please wait.")
-					GUISetState(@SW_DISABLE, $hAgent)
-					_OutlookAgent_CleanOutlookFromWorkDays(True)
-					GUISetState(@SW_ENABLE, $hAgent)
-					WinActivate($hAgent)
-					GUICtrlSetData($lblStatus, _OutlookAgent_StatusText())
-				EndIf
-
-			Case $btnSave
-				_OutlookAgent_SaveSettings($inpInterval, $inpPast, $inpFuture, $chkConflictOutlook, $chkDeleteOutlookClears, $chkSyncBlank, $chkSyncWeekend, $chkSyncTaggedBlankWeekend, $chkStartup, $chkOnDemandOnly, $inpSubjectPrefix, $inpCategoryPrefix, $chkReminderSet, $chkManagedOnly, $chkIncludeQuarterStatsBody, $chkShowMarkerSubject, $inpMarkerSuffix, $chkSeparateMarkerCategory, $inpMarkerCategory, $chkReminderMarker, $inpReminderMinutes, $chkCleanupEnabled, $inpCleanupPast, $inpCleanupFuture, $chkCleanupPrefixOnly, $chkPauseAfterCleanup, $chkVerboseMode, $chkBackupBeforeOutlookChanges, $chkBlockMassChanges, $inpMaxChanges, $inpMaxPercent, $inpMaxClears, $chkBlockIncompleteRead)
-				GUIDelete($hAgent)
-				$g_hOutlookAgentSettingsWindow = 0
-				WinActivate("Work Days")
-				Return 1
-		EndSwitch
-	WEnd
-EndFunc   ;==>_OutlookAgent_SettingsWindow
 
 
 ; ======================================================================================================================
